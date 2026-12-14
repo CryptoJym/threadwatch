@@ -18,6 +18,7 @@ import {
 } from './league-engine.mjs'
 
 const SESSION_COOKIE_NAME = 'tw_session'
+const OAUTH_NONCE_COOKIE_NAME = 'tw_oauth_state'
 const SESSION_TTL_SEC = 30 * 86400
 const OAUTH_STATE_TTL_SEC = 600
 const DEVICE_CODE_TTL_SEC = 600
@@ -143,11 +144,31 @@ function todayInTimezone(tz) {
 
 function sanitizeRedirectTo(raw) {
   if (typeof raw !== 'string') return '/threads/'
+  if (/[\u0000-\u001f\u007f]/.test(raw)) return '/threads/'
   const trimmed = raw.trim()
   if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
     return '/threads/'
   }
-  return trimmed.slice(0, 256)
+  try {
+    const resolved = new URL(trimmed, 'https://threadwatch.invalid')
+    if (resolved.origin !== 'https://threadwatch.invalid' || !resolved.pathname.startsWith('/')) {
+      return '/threads/'
+    }
+    const clean = `${resolved.pathname}${resolved.search}${resolved.hash}`
+    if (/[\u0000-\u001f\u007f]/.test(clean) || clean.startsWith('//')) return '/threads/'
+    return clean.slice(0, 256)
+  } catch {
+    return '/threads/'
+  }
+}
+
+function safeDecodeSegment(raw) {
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return null
+  }
 }
 
 function parseCookies(request) {
@@ -169,6 +190,14 @@ function buildSessionCookie(token, maxAge = SESSION_TTL_SEC) {
 
 function buildClearSessionCookie() {
   return `${SESSION_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`
+}
+
+function buildOAuthNonceCookie(nonce, maxAge = OAUTH_STATE_TTL_SEC) {
+  return `${OAUTH_NONCE_COOKIE_NAME}=${nonce}; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/github/callback; Max-Age=${maxAge}`
+}
+
+function buildClearOAuthNonceCookie() {
+  return `${OAUTH_NONCE_COOKIE_NAME}=; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth/github/callback; Max-Age=0`
 }
 
 function isExactJsonContentType(request) {
@@ -196,7 +225,6 @@ function checkCsrf(request, url, { requireJsonBody = true, hasBody = false } = {
   const bodyIndicated =
     requireJsonBody ||
     hasBody ||
-    Boolean(request.body) ||
     (contentLength !== null && Number(contentLength) > 0) ||
     ctHeader !== null
   if (bodyIndicated && !isExactJsonContentType(request)) {
@@ -269,24 +297,16 @@ function getChanges(result) {
   return 0
 }
 
-async function ensureUserPreferencesTable(db) {
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS user_preferences (
-         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-         prefs_json TEXT NOT NULL DEFAULT '{}',
-         updated_at INTEGER NOT NULL
-       )`,
-    )
-    .run()
-}
-
 async function loadUserPreferences(db, userId) {
-  await ensureUserPreferencesTable(db)
-  const row = await db
-    .prepare('SELECT prefs_json FROM user_preferences WHERE user_id = ?')
-    .bind(userId)
-    .first()
+  let row = null
+  try {
+    row = await db
+      .prepare('SELECT prefs_json FROM user_preferences WHERE user_id = ?')
+      .bind(userId)
+      .first()
+  } catch {
+    return {}
+  }
   if (!row?.prefs_json) return {}
   try {
     const parsed = JSON.parse(row.prefs_json)
@@ -296,23 +316,12 @@ async function loadUserPreferences(db, userId) {
   }
 }
 
-async function saveUserPreferences(db, userId, prefs) {
-  await ensureUserPreferencesTable(db)
+function serializeUserPreferences(prefs) {
   const serialized = JSON.stringify(prefs)
   if (encoder.encode(serialized).byteLength > MAX_PREFS_BYTES) {
     throw new Error('Preferences payload too large')
   }
-  await db
-    .prepare(
-      `INSERT INTO user_preferences (user_id, prefs_json, updated_at)
-       VALUES (?, ?, unixepoch())
-       ON CONFLICT(user_id) DO UPDATE SET
-         prefs_json = excluded.prefs_json,
-         updated_at = excluded.updated_at`,
-    )
-    .bind(userId, serialized)
-    .run()
-  return prefs
+  return serialized
 }
 
 async function ensureGlobalLeague(db) {
@@ -912,8 +921,10 @@ async function handleGithubStart(request, url, env, db, jsonResponse) {
     return jsonResponse({ error: 'GitHub OAuth is not configured' }, 503)
   }
   const state = randomBase64Url(32)
+  const oauthNonce = randomBase64Url(32)
   const codeVerifier = randomBase64Url(32)
-  const stateHash = await sha256Hex(state)
+  // Bind OAuth state to both the URL parameter and a browser-scoped HttpOnly cookie to prevent OAuth Login CSRF.
+  const stateHash = await sha256Hex(`${state}:${oauthNonce}`)
   const codeChallenge = await sha256Base64Url(codeVerifier)
   const redirectTo = sanitizeRedirectTo(url.searchParams.get('redirect_to'))
   const now = nowSec()
@@ -942,6 +953,7 @@ async function handleGithubStart(request, url, env, db, jsonResponse) {
     status: 302,
     headers: {
       Location: authUrl.toString(),
+      'Set-Cookie': buildOAuthNonceCookie(oauthNonce),
       'Cache-Control': 'no-store',
     },
   })
@@ -950,11 +962,17 @@ async function handleGithubStart(request, url, env, db, jsonResponse) {
 async function handleGithubCallback(request, url, env, db, jsonResponse) {
   const code = url.searchParams.get('code') || ''
   const state = url.searchParams.get('state') || ''
-  if (!code || !state) {
-    return jsonResponse({ error: 'Missing OAuth code or state' }, 400)
+  const cookies = parseCookies(request)
+  const oauthNonce = cookies[OAUTH_NONCE_COOKIE_NAME] || ''
+  if (!code || !state || !oauthNonce) {
+    return jsonResponse(
+      { error: 'Missing or invalid OAuth state' },
+      400,
+      { 'Set-Cookie': buildClearOAuthNonceCookie() },
+    )
   }
 
-  const stateHash = await sha256Hex(state)
+  const stateHash = await sha256Hex(`${state}:${oauthNonce}`)
   const stateRow = await db
     .prepare(
       `UPDATE oauth_states
@@ -966,7 +984,11 @@ async function handleGithubCallback(request, url, env, db, jsonResponse) {
     .first()
 
   if (!stateRow) {
-    return jsonResponse({ error: 'Invalid or expired OAuth state' }, 400)
+    return jsonResponse(
+      { error: 'Invalid or expired OAuth state' },
+      400,
+      { 'Set-Cookie': buildClearOAuthNonceCookie() },
+    )
   }
 
   const clientId = String(env?.GITHUB_CLIENT_ID || '').trim()
@@ -1019,7 +1041,13 @@ async function handleGithubCallback(request, url, env, db, jsonResponse) {
   const ghUser = await userRes.json().catch(() => null)
   const githubId = Number(ghUser?.id)
   const githubLogin = typeof ghUser?.login === 'string' ? ghUser.login.trim().toLowerCase() : ''
-  if (!Number.isInteger(githubId) || githubId <= 0 || !githubLogin || githubLogin.length > 39) {
+  if (
+    !Number.isInteger(githubId) ||
+    githubId <= 0 ||
+    !githubLogin ||
+    githubLogin.length > 39 ||
+    !GITHUB_LOGIN_REGEX.test(githubLogin)
+  ) {
     return jsonResponse({ error: 'Invalid GitHub user profile' }, 502)
   }
 
@@ -1035,13 +1063,16 @@ async function handleGithubCallback(request, url, env, db, jsonResponse) {
   const session = await createSession(db, user.id)
   const redirectTarget = new URL(sanitizeRedirectTo(stateRow.redirect_to), url.origin).toString()
 
+  const headers = new Headers({
+    Location: redirectTarget,
+    'Cache-Control': 'no-store',
+  })
+  headers.append('Set-Cookie', buildSessionCookie(session.token))
+  headers.append('Set-Cookie', buildClearOAuthNonceCookie())
+
   return new Response(null, {
     status: 302,
-    headers: {
-      Location: redirectTarget,
-      'Set-Cookie': buildSessionCookie(session.token),
-      'Cache-Control': 'no-store',
-    },
+    headers,
   })
 }
 
@@ -1153,10 +1184,16 @@ async function handlePatchMe(request, url, db, jsonResponse) {
   }
 
   let nextPreferences = null
+  let serializedPrefs = null
   const rawPrefs = body.preferences !== undefined ? body.preferences : body.self_metrics
   if (rawPrefs !== undefined) {
     if (!rawPrefs || typeof rawPrefs !== 'object' || Array.isArray(rawPrefs)) {
       return jsonResponse({ error: 'preferences must be a JSON object' }, 400)
+    }
+    try {
+      serializedPrefs = serializeUserPreferences(rawPrefs)
+    } catch (err) {
+      return jsonResponse({ error: err.message }, 400)
     }
     nextPreferences = rawPrefs
   }
@@ -1189,18 +1226,22 @@ async function handlePatchMe(request, url, db, jsonResponse) {
       )
     }
   }
+  if (serializedPrefs !== null) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO user_preferences (user_id, prefs_json, updated_at)
+           VALUES (?, ?, unixepoch())
+           ON CONFLICT(user_id) DO UPDATE SET
+             prefs_json = excluded.prefs_json,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(session.user.id, serializedPrefs),
+    )
+  }
   await db.batch(stmts)
 
-  let preferences
-  if (nextPreferences !== null) {
-    try {
-      preferences = await saveUserPreferences(db, session.user.id, nextPreferences)
-    } catch (err) {
-      return jsonResponse({ error: err.message }, 400)
-    }
-  } else {
-    preferences = await loadUserPreferences(db, session.user.id)
-  }
+  const preferences = nextPreferences !== null ? nextPreferences : await loadUserPreferences(db, session.user.id)
 
   const updated = await db
     .prepare(
@@ -1558,12 +1599,14 @@ async function handlePublishDevice(request, db, jsonResponse) {
       .bind(device.user_id, data.day)
       .first()
 
+    // Include all pulses stored for (user_id, day), including pulses from devices soft-revoked later in the day,
+    // so historical pulses are preserved (revoked devices are already blocked from publishing new writes above).
     const pulsesRes = await db
       .prepare(
         `SELECT p.device_id, p.updated_at, p.threads_json, p.health_json, dt.device_name
          FROM user_device_pulses p
          JOIN device_tokens dt ON dt.user_id = p.user_id AND dt.id = p.device_id
-         WHERE p.user_id = ? AND p.day = ? AND dt.revoked_at IS NULL`,
+         WHERE p.user_id = ? AND p.day = ?`,
       )
       .bind(device.user_id, data.day)
       .all()
@@ -1700,6 +1743,21 @@ async function handleGetBoard(request, url, db, jsonResponse) {
   const activeRun = computeStreakStats(activeDays, targetDay)
   const directRun = computeStreakStats(directDays, targetDay)
 
+  let corroborated = 0
+  let withoutCommits = 0
+  if (Array.isArray(snapshot?.archive?.rows) && Array.isArray(snapshot?.archive?.columns)) {
+    const proofIdx = snapshot.archive.columns.indexOf('proof') + 1
+    const activeIdx = snapshot.archive.columns.indexOf('active') + 1
+    const commitsIdx = snapshot.archive.columns.indexOf('commits') + 1
+    for (const r of snapshot.archive.rows) {
+      if (!Array.isArray(r)) continue
+      if (proofIdx > 0 && Number(r[proofIdx] || 0) > 1) corroborated++
+      if (activeIdx > 0 && Number(r[activeIdx] || 0) > 0 && commitsIdx > 0 && Number(r[commitsIdx] || 0) === 0) {
+        withoutCommits++
+      }
+    }
+  }
+
   const player = {
     name: session.user.display_name,
     login: session.user.github_login,
@@ -1716,6 +1774,8 @@ async function handleGetBoard(request, url, db, jsonResponse) {
     activeDays: activeRun.count,
     directDays: directRun.count,
     directStreak: directRun.streak,
+    corroborated,
+    withoutCommits,
     first: journeyRows.find((r) => Number(r.work_xp || 0) + Number(r.league_bonus || 0) > 0)?.day || targetDay,
     last: activeRun.last,
   }
@@ -1960,37 +2020,44 @@ async function handleCreateLeague(request, url, env, db, jsonResponse) {
   }
 
   const leagueId = `lg_${randomHex(12)}`
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO leagues (
-           id, slug, name, description, visibility,
-           invite_code_hash, invite_expires_at, invite_rotated_at, invite_max_uses,
-           owner_user_id, scoring_mode, include_reference_cohort, reference_repos_json, created_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        leagueId,
-        slug,
-        name,
-        description,
-        visibility,
-        inviteCodeHash,
-        inviteExpiresAt,
-        inviteMaxUses,
-        session.user.id,
-        scoringMode,
-        includeRef,
-        JSON.stringify(referenceRepos),
-        now,
-      ),
-    db
-      .prepare(
-        `INSERT INTO league_members (league_id, user_id, role, share_coop_stats, joined_at)
-         VALUES (?, ?, 'owner', 0, ?)`,
-      )
-      .bind(leagueId, session.user.id, now),
-  ])
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO leagues (
+             id, slug, name, description, visibility,
+             invite_code_hash, invite_expires_at, invite_rotated_at, invite_max_uses, invite_uses,
+             owner_user_id, scoring_mode, include_reference_cohort, reference_repos_json, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          leagueId,
+          slug,
+          name,
+          description,
+          visibility,
+          inviteCodeHash,
+          inviteExpiresAt,
+          inviteMaxUses,
+          session.user.id,
+          scoringMode,
+          includeRef,
+          JSON.stringify(referenceRepos),
+          now,
+        ),
+      db
+        .prepare(
+          `INSERT INTO league_members (league_id, user_id, role, share_coop_stats, joined_at)
+           VALUES (?, ?, 'owner', 0, ?)`,
+        )
+        .bind(leagueId, session.user.id, now),
+    ])
+  } catch (err) {
+    if (/UNIQUE constraint failed.*slug/i.test(String(err?.message || err))) {
+      return jsonResponse({ error: 'League slug already taken' }, 409)
+    }
+    throw err
+  }
 
   const created = await db.prepare('SELECT * FROM leagues WHERE id = ?').bind(leagueId).first()
   const payload = {
@@ -2051,14 +2118,21 @@ async function handleJoinLeague(request, url, env, db, jsonResponse) {
     if (league.invite_expires_at !== null && Number(league.invite_expires_at) <= now) {
       return jsonResponse({ error: 'Invite code has expired' }, 403)
     }
-    if (league.invite_max_uses !== null) {
-      const usesRow = await db
-        .prepare("SELECT COUNT(*) AS cnt FROM league_members WHERE league_id = ? AND role != 'owner'")
-        .bind(league.id)
-        .first()
-      if (Number(usesRow?.cnt || 0) >= Number(league.invite_max_uses)) {
-        return jsonResponse({ error: 'Invite code usage limit reached' }, 403)
-      }
+
+    // Atomically enforce invite_max_uses against uses of the current invite code (reset to 0 on rotate).
+    const claimUse = await db
+      .prepare(
+        `UPDATE leagues
+         SET invite_uses = invite_uses + 1
+         WHERE id = ?
+           AND invite_code_hash = ?
+           AND (invite_expires_at IS NULL OR invite_expires_at > ?)
+           AND (invite_max_uses IS NULL OR invite_uses < invite_max_uses)`,
+      )
+      .bind(league.id, codeHash, now)
+      .run()
+    if (getChanges(claimUse) === 0) {
+      return jsonResponse({ error: 'Invite code usage limit reached' }, 403)
     }
 
     await db
@@ -2190,7 +2264,8 @@ async function handleRotateInvite(request, url, env, leagueId, db, jsonResponse)
        SET invite_code_hash = ?,
            invite_rotated_at = ?,
            invite_expires_at = ?,
-           invite_max_uses = ?
+           invite_max_uses = ?,
+           invite_uses = 0
        WHERE id = ?`,
     )
     .bind(newHash, now, nextExpiresAt, nextMaxUses, league.id)
@@ -2259,6 +2334,9 @@ async function handleLeaveLeague(request, url, leagueId, db, jsonResponse) {
     .first()
   if (!membership) {
     return jsonResponse({ error: 'League not found' }, 404)
+  }
+  if (membership.role === 'owner' || league.owner_user_id === session.user.id) {
+    return jsonResponse({ error: 'League owner cannot leave without transferring ownership' }, 400)
   }
 
   const stmts = [
@@ -2465,13 +2543,11 @@ async function handleGetLeagueStandings(request, url, leagueId, db, jsonResponse
 async function handleRefreshLeague(request, url, env, leagueId, db, jsonResponse) {
   const localDev = isLocalDev(url, env)
   const session = await authenticateSession(request, db)
-
-  if (session) {
-    const csrf = checkCsrf(request, url, { requireJsonBody: false })
-    if (!csrf.ok) return jsonResponse({ error: csrf.error }, csrf.status)
-  } else if (!localDev) {
+  if (!session) {
     return jsonResponse({ error: 'Unauthorized' }, 401)
   }
+  const csrf = checkCsrf(request, url, { requireJsonBody: false })
+  if (!csrf.ok) return jsonResponse({ error: csrf.error }, csrf.status)
 
   const league =
     leagueId === GLOBAL_LEAGUE_ID
@@ -2479,18 +2555,17 @@ async function handleRefreshLeague(request, url, env, leagueId, db, jsonResponse
       : await db.prepare('SELECT * FROM leagues WHERE id = ?').bind(leagueId).first()
   if (!league) return jsonResponse({ error: 'League not found' }, 404)
 
-  if (!localDev) {
-    const membership = await db
-      .prepare('SELECT role FROM league_members WHERE league_id = ? AND user_id = ?')
-      .bind(league.id, session.user.id)
-      .first()
-    if (league.visibility === 'invite' && !membership) {
-      return jsonResponse({ error: 'League not found' }, 404)
-    }
-    const isOwner = league.owner_user_id === session.user.id || membership?.role === 'owner'
-    if (!isOwner) {
-      return jsonResponse({ error: 'Only the league owner can trigger a refresh' }, 403)
-    }
+  const membership = await db
+    .prepare('SELECT role FROM league_members WHERE league_id = ? AND user_id = ?')
+    .bind(league.id, session.user.id)
+    .first()
+  if (league.visibility === 'invite' && !membership) {
+    return jsonResponse({ error: 'League not found' }, 404)
+  }
+  const isOwner = league.owner_user_id === session.user.id || membership?.role === 'owner'
+  // Always require owner on invite rooms; in local dev allow authenticated members to refresh global/public leagues.
+  if (!isOwner && !(localDev && league.visibility !== 'invite' && membership)) {
+    return jsonResponse({ error: 'Only the league owner can trigger a refresh' }, 403)
   }
 
   let body = {}
@@ -2510,7 +2585,7 @@ async function handleRefreshLeague(request, url, env, leagueId, db, jsonResponse
     day,
     forceRefresh: body.force !== false,
     githubToken: env?.GITHUB_TOKEN || env?.GITHUB_APP_TOKEN || '',
-    fetchImpl: typeof env?.__FETCH__ === 'function' ? env.__FETCH__ : fetch,
+    fetchImpl: typeof env?.__FETCH__ === 'function' ? env.__FETCH__ : undefined,
     judgeFn: typeof env?.__JUDGE__ === 'function' ? env.__JUDGE__ : undefined,
   })
 
@@ -2670,7 +2745,9 @@ export async function handleApiV1(request, env, jsonResponse) {
   }
   const deviceMatch = /^\/api\/v1\/devices\/([^/]+)$/.exec(path)
   if (deviceMatch && method === 'DELETE') {
-    return handleRevokeDevice(request, url, decodeURIComponent(deviceMatch[1]), db, jsonResponse)
+    const deviceId = safeDecodeSegment(deviceMatch[1])
+    if (!deviceId) return jsonResponse({ error: 'Invalid device ID encoding' }, 400)
+    return handleRevokeDevice(request, url, deviceId, db, jsonResponse)
   }
 
   // Write-only Multi-Device Collector Ingestion
@@ -2701,39 +2778,45 @@ export async function handleApiV1(request, env, jsonResponse) {
 
   const rotateMatch = /^\/api\/v1\/leagues\/([^/]+)\/invite\/rotate$/.exec(path)
   if (rotateMatch && method === 'POST') {
-    return handleRotateInvite(request, url, env, decodeURIComponent(rotateMatch[1]), db, jsonResponse)
+    const leagueId = safeDecodeSegment(rotateMatch[1])
+    if (!leagueId) return jsonResponse({ error: 'Invalid league ID encoding' }, 400)
+    return handleRotateInvite(request, url, env, leagueId, db, jsonResponse)
   }
 
   const membershipMatch = /^\/api\/v1\/leagues\/([^/]+)\/membership$/.exec(path)
   if (membershipMatch && method === 'PATCH') {
-    return handlePatchMembership(request, url, decodeURIComponent(membershipMatch[1]), db, jsonResponse)
+    const leagueId = safeDecodeSegment(membershipMatch[1])
+    if (!leagueId) return jsonResponse({ error: 'Invalid league ID encoding' }, 400)
+    return handlePatchMembership(request, url, leagueId, db, jsonResponse)
   }
 
   const leaveMatch = /^\/api\/v1\/leagues\/([^/]+)\/leave$/.exec(path)
   if (leaveMatch && method === 'DELETE') {
-    return handleLeaveLeague(request, url, decodeURIComponent(leaveMatch[1]), db, jsonResponse)
+    const leagueId = safeDecodeSegment(leaveMatch[1])
+    if (!leagueId) return jsonResponse({ error: 'Invalid league ID encoding' }, 400)
+    return handleLeaveLeague(request, url, leagueId, db, jsonResponse)
   }
 
   const removeMemberMatch = /^\/api\/v1\/leagues\/([^/]+)\/members\/([^/]+)$/.exec(path)
   if (removeMemberMatch && method === 'DELETE') {
-    return handleRemoveMember(
-      request,
-      url,
-      decodeURIComponent(removeMemberMatch[1]),
-      decodeURIComponent(removeMemberMatch[2]),
-      db,
-      jsonResponse,
-    )
+    const leagueId = safeDecodeSegment(removeMemberMatch[1])
+    const targetUserId = safeDecodeSegment(removeMemberMatch[2])
+    if (!leagueId || !targetUserId) return jsonResponse({ error: 'Invalid path encoding' }, 400)
+    return handleRemoveMember(request, url, leagueId, targetUserId, db, jsonResponse)
   }
 
   const standingsMatch = /^\/api\/v1\/leagues\/([^/]+)\/standings$/.exec(path)
   if (standingsMatch && method === 'GET') {
-    return handleGetLeagueStandings(request, url, decodeURIComponent(standingsMatch[1]), db, jsonResponse)
+    const leagueId = safeDecodeSegment(standingsMatch[1])
+    if (!leagueId) return jsonResponse({ error: 'Invalid league ID encoding' }, 400)
+    return handleGetLeagueStandings(request, url, leagueId, db, jsonResponse)
   }
 
   const refreshMatch = /^\/api\/v1\/leagues\/([^/]+)\/refresh$/.exec(path)
   if (refreshMatch && method === 'POST') {
-    return handleRefreshLeague(request, url, env, decodeURIComponent(refreshMatch[1]), db, jsonResponse)
+    const leagueId = safeDecodeSegment(refreshMatch[1])
+    if (!leagueId) return jsonResponse({ error: 'Invalid league ID encoding' }, 400)
+    return handleRefreshLeague(request, url, env, leagueId, db, jsonResponse)
   }
 
   const publicCardMatch = /^\/api\/v1\/u\/([^/]+)$/.exec(path)

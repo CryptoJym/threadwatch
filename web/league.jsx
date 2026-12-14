@@ -642,9 +642,9 @@ export function League({
           <div className="period">
             <span>
               <b>
-                {stamp(data.dates[0])} – {stamp(data.dates[6])}
+                {stamp(data.dates[0])} – {stamp(data.dates[data.dates.length - 1])}
               </b>{' '}
-              · 7 days · {variant(effectiveScope)}
+              · {data.dates.length} {data.dates.length === 1 ? 'day' : 'days'} · {variant(effectiveScope)}
             </span>
             <span>
               {live && Date.now() / 1000 - data.asof > 5400 ? 'Update delayed · ' : ''}
@@ -777,7 +777,7 @@ export function Rival({ data, row, player }) {
           : row.origins
               .map((o) => o.merges + ' merged in ' + projectName(o.project) + ' during selection')
               .join(' · ')}
-        . Activity below covers {stamp(data.dates[0])} through {stamp(data.dates[6])}.
+        . Activity below covers {stamp(data.dates[0])} through {stamp(data.dates[data.dates.length - 1])}.
       </p>
       <div className="leagueSwitch">
         {['merges', 'commits'].map((k) => (
@@ -821,7 +821,7 @@ export function Rival({ data, row, player }) {
               ' merged:' +
               data.dates[0] +
               '..' +
-              data.dates[6],
+              data.dates[data.dates.length - 1],
           )
         }
         target="_blank"

@@ -787,8 +787,6 @@ def _thread_has_improvement_evidence(thread: dict) -> bool:
         return True
     if thread.get("replies", 0) > 0 and not thread.get("error"):
         return True
-    if thread.get("status") == "done" and not thread.get("error"):
-        return True
     return False
 
 

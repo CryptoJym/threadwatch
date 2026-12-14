@@ -10,6 +10,7 @@ import {
   DEFAULT_WEIGHTS,
   computeStandings,
   fetchGitHubBatch,
+  fetchReferenceCohort,
   refreshLeague,
   validateReferenceRepos,
   validateWeights,
@@ -96,6 +97,12 @@ function createSqliteD1() {
       rawDb.close()
     },
   }
+}
+
+function extractOAuthNonceCookie(res) {
+  const sc = res.headers.get('Set-Cookie') || ''
+  const match = /(tw_oauth_state=([^;]+))/.exec(sc)
+  return match ? { pair: match[1], value: match[2] } : { pair: '', value: '' }
 }
 
 function extractSessionCookie(res) {
@@ -451,15 +458,19 @@ test('GitHub OAuth PKCE flow, rename handling, /me preferences & global sync, lo
     }
     const oauthEnv = makeEnv(db, { ALLOW_LOCAL_DEV: '0', __FETCH__: oauthFetch })
 
-    // Open-redirect protection on redirect_to
-    const openRedirStart = await apiReq(oauthEnv, '/api/v1/auth/github/start?redirect_to=//evil.example/steal', {
-      origin: 'https://board.example',
-    })
+    // Open-redirect protection on redirect_to (both // and ASCII control char /\t/evil.example)
+    const openRedirStart = await apiReq(
+      oauthEnv,
+      '/api/v1/auth/github/start?redirect_to=%2F%09%2Fevil.example%2Fphish',
+      { origin: 'https://board.example' },
+    )
     assert.equal(openRedirStart.status, 302)
     const openRedirState = new URL(openRedirStart.headers.get('Location')).searchParams.get('state')
+    const openRedirNonce = extractOAuthNonceCookie(openRedirStart)
+    assert.ok(openRedirNonce.value.length >= 16)
     const openRedirRow = await db
       .prepare('SELECT redirect_to FROM oauth_states WHERE state_hash = ?')
-      .bind(createHash('sha256').update(openRedirState).digest('hex'))
+      .bind(createHash('sha256').update(`${openRedirState}:${openRedirNonce.value}`).digest('hex'))
       .first()
     assert.equal(openRedirRow.redirect_to, '/threads/')
 
@@ -473,12 +484,22 @@ test('GitHub OAuth PKCE flow, rename handling, /me preferences & global sync, lo
     assert.equal(authLocation.searchParams.get('code_challenge_method'), 'S256')
     assert.ok(authLocation.searchParams.get('code_challenge'))
     const state = authLocation.searchParams.get('state')
+    const oauthNonce = extractOAuthNonceCookie(startRes)
+    assert.ok(oauthNonce.pair.startsWith('tw_oauth_state='))
 
-    // Callback exchanges code, sets HttpOnly Secure SameSite=Lax cookie, normalizes login, enrolls in Global League
-    const cbRes = await apiReq(
+    // OAuth Login CSRF blocked: cross-browser callback without browser-bound tw_oauth_state cookie MUST fail (400)
+    const csrfCb = await apiReq(
       oauthEnv,
       `/api/v1/auth/github/callback?code=test-auth-code&state=${encodeURIComponent(state)}`,
       { origin: 'https://board.example' },
+    )
+    assert.equal(csrfCb.status, 400)
+
+    // Callback with matching tw_oauth_state cookie exchanges code, sets HttpOnly Secure SameSite=Lax session cookie
+    const cbRes = await apiReq(
+      oauthEnv,
+      `/api/v1/auth/github/callback?code=test-auth-code&state=${encodeURIComponent(state)}`,
+      { origin: 'https://board.example', cookie: oauthNonce.pair },
     )
     assert.equal(cbRes.status, 302)
     assert.equal(cbRes.headers.get('Location'), 'https://board.example/threads/')
@@ -493,7 +514,7 @@ test('GitHub OAuth PKCE flow, rename handling, /me preferences & global sync, lo
     const replayCb = await apiReq(
       oauthEnv,
       `/api/v1/auth/github/callback?code=test-auth-code&state=${encodeURIComponent(state)}`,
-      { origin: 'https://board.example' },
+      { origin: 'https://board.example', cookie: oauthNonce.pair },
     )
     assert.equal(replayCb.status, 400)
 
@@ -506,11 +527,12 @@ test('GitHub OAuth PKCE flow, rename handling, /me preferences & global sync, lo
     // GitHub rename: same github_id logs in as 'Aria-Lin' -> preserves user.id and updates login cleanly
     const start2 = await apiReq(oauthEnv, '/api/v1/auth/github/start', { origin: 'https://board.example' })
     const state2 = new URL(start2.headers.get('Location')).searchParams.get('state')
+    const nonce2 = extractOAuthNonceCookie(start2)
     githubUserResponse = { id: 5001, login: 'Aria-Lin', name: 'Aria Lin', avatar_url: 'https://avatars.githubusercontent.com/u/5001' }
     const cb2 = await apiReq(
       oauthEnv,
       `/api/v1/auth/github/callback?code=code2&state=${encodeURIComponent(state2)}`,
-      { origin: 'https://board.example' },
+      { origin: 'https://board.example', cookie: nonce2.pair },
     )
     assert.equal(cb2.status, 302)
     const cookie2 = extractSessionCookie(cb2)
@@ -1676,6 +1698,210 @@ test('Cross-league GitHub cache deduplication, reference cohort views, invite li
       (await apiReq(env, `/api/v1/leagues/${room.id}/standings?day=${day}`, { cookie: devon.cookie })).status,
       404,
     )
+  } finally {
+    db.close()
+  }
+})
+
+test('Critic hardening: P0 single-tenant gate, P1 bodyless/malformed/revoked/prototype/SPA routes, and P2 atomic invariants', async () => {
+  const db = createSqliteD1()
+  try {
+    const env = makeEnv(db, {
+      ASSETS: {
+        async fetch(req) {
+          return new Response(`ASSET:${new URL(req.url).pathname}`, { status: 200 })
+        },
+      },
+    })
+
+    // P0-3: When MULTIUSER is unset, /api/v1/* stays behind Cloudflare Access (403 unauth, 404 in local dev)
+    const singleTenantProd = {
+      THREADS: db,
+      ALLOWED_EMAILS: 'owner@example.com',
+      ALLOW_LOCAL_DEV: '0',
+    }
+    const blockedV1 = await worker.fetch(new Request('https://board.example/api/v1/leagues/global/standings'), singleTenantProd)
+    assert.equal(blockedV1.status, 403)
+    const singleTenantLocal = { THREADS: db, ALLOW_LOCAL_DEV: '1' }
+    const disabledV1 = await worker.fetch(new Request('http://127.0.0.1:6195/api/v1/leagues/global/standings'), singleTenantLocal)
+    assert.equal(disabledV1.status, 404)
+
+    // P1-7: /threads redirects to /threads/; /join/:code and /u/:login rewrite to /threads/index.html
+    const threadsNoSlash = await apiReq(env, '/threads')
+    assert.equal(threadsNoSlash.status, 302)
+    assert.equal(threadsNoSlash.headers.get('Location'), 'http://127.0.0.1:6195/threads/')
+    const joinSpa = await apiReq(env, '/join/demo-code')
+    assert.equal(joinSpa.status, 200)
+    assert.equal(await joinSpa.text(), 'ASSET:/threads/index.html')
+    const uSpa = await apiReq(env, '/u/aria-lin')
+    assert.equal(uSpa.status, 200)
+    assert.equal(await uSpa.text(), 'ASSET:/threads/index.html')
+
+    // P1-4: Malformed percent-encoding returns 400 cleanly (never crashes with URIError)
+    const badPath = await apiReq(env, '/api/v1/leagues/%E0%A4%A/standings')
+    assert.equal(badPath.status, 400)
+
+    const aria = await devLogin(env, { github_id: 7701, github_login: 'aria-lin', display_name: 'Aria Lin' })
+    const devon = await devLogin(env, { github_id: 7702, github_login: 'devon-park', display_name: 'Devon Park' })
+    const eve = await devLogin(env, { github_id: 7703, github_login: 'eve-outsider', display_name: 'Eve' })
+
+    // P1-1: GET /api/v1/board includes numeric player.corroborated
+    const board0 = await (await apiReq(env, '/api/v1/board', { cookie: aria.cookie })).json()
+    assert.equal(typeof board0.player.corroborated, 'number')
+
+    // P1-8: Soft-revoked Device A pulse is preserved when Device B publishes same day
+    const day = '2026-12-14'
+    const devA = await pairDevice(env, aria.cookie, 'MacBook A')
+    const devB = await pairDevice(env, aria.cookie, 'Desktop B')
+    assert.equal(
+      (
+        await apiReq(env, '/api/v1/publish/device', {
+          method: 'POST',
+          bearer: devA.access_token,
+          body: { day, threads: [{ id: 't_from_dev_a', title: 'Task A', asks: [100], tasks: [] }] },
+        })
+      ).status,
+      204,
+    )
+    // P1-2: Bodyless DELETE /api/v1/devices/:id succeeds with 200 (no Content-Type header)
+    const revA = await apiReq(env, `/api/v1/devices/${devA.device_id}`, {
+      method: 'DELETE',
+      cookie: aria.cookie,
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    })
+    assert.equal(revA.status, 200)
+    assert.equal(
+      (
+        await apiReq(env, '/api/v1/publish/device', {
+          method: 'POST',
+          bearer: devB.access_token,
+          body: { day, threads: [{ id: 't_from_dev_b', title: 'Task B', asks: [200], tasks: [] }] },
+        })
+      ).status,
+      204,
+    )
+    const mergedBoard = await (await apiReq(env, `/api/v1/board?day=${day}`, { cookie: aria.cookie })).json()
+    assert.deepEqual(
+      mergedBoard.threads.map((t) => t.id).sort(),
+      ['t_from_dev_a', 't_from_dev_b'],
+    )
+
+    // P1-5, P2-2, P2-3: Invite room local-dev refresh protection, rotated invite_max_uses reset, owner cannot leave
+    const createRoom = await apiReq(env, '/api/v1/leagues', {
+      method: 'POST',
+      cookie: aria.cookie,
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+      body: { name: 'Secret Club', visibility: 'invite', invite_max_uses: 1, include_reference_cohort: 0 },
+    })
+    assert.equal(createRoom.status, 201)
+    const { league: room, invite_code: code1 } = await createRoom.json()
+
+    // Even with ALLOW_LOCAL_DEV='1', unauthenticated -> 401 and non-member -> 404 on invite room refresh
+    assert.equal((await apiReq(env, `/api/v1/leagues/${room.id}/refresh`, { method: 'POST' })).status, 401)
+    assert.equal(
+      (
+        await apiReq(env, `/api/v1/leagues/${room.id}/refresh`, {
+          method: 'POST',
+          cookie: eve.cookie,
+          headers: { 'Sec-Fetch-Site': 'same-origin' },
+        })
+      ).status,
+      404,
+    )
+
+    // P2-3: Owner cannot leave invite room and orphan it
+    assert.equal(
+      (
+        await apiReq(env, `/api/v1/leagues/${room.id}/leave`, {
+          method: 'DELETE',
+          cookie: aria.cookie,
+          headers: { 'Sec-Fetch-Site': 'same-origin' },
+        })
+      ).status,
+      400,
+    )
+
+    // P2-2: Devon uses the 1st slot, then owner rotates with bodyless POST -> invite_uses resets to 0 so Eve can join!
+    assert.equal(
+      (
+        await apiReq(env, '/api/v1/leagues/join', {
+          method: 'POST',
+          cookie: devon.cookie,
+          headers: { 'Sec-Fetch-Site': 'same-origin' },
+          body: { invite_code: code1 },
+        })
+      ).status,
+      200,
+    )
+    const rotRes = await apiReq(env, `/api/v1/leagues/${room.id}/invite/rotate`, {
+      method: 'POST',
+      cookie: aria.cookie,
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    })
+    assert.equal(rotRes.status, 200)
+    const { invite_code: code2 } = await rotRes.json()
+    assert.equal(
+      (
+        await apiReq(env, '/api/v1/leagues/join', {
+          method: 'POST',
+          cookie: eve.cookie,
+          headers: { 'Sec-Fetch-Site': 'same-origin' },
+          body: { invite_code: code2 },
+        })
+      ).status,
+      200,
+    )
+
+    // P2-4: Oversized preferences in PATCH /api/v1/me fails 400 atomically without mutating display_name
+    const badPatch = await apiReq(env, '/api/v1/me', {
+      method: 'PATCH',
+      cookie: aria.cookie,
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+      body: { display_name: 'ShouldNotPersist', preferences: { blob: 'X'.repeat(9000) } },
+    })
+    assert.equal(badPatch.status, 400)
+    const meAfterBadPatch = await (await apiReq(env, '/api/v1/me', { cookie: aria.cookie })).json()
+    assert.equal(meAfterBadPatch.user.display_name, 'Aria Lin')
+
+    // P1-2: Bodyless POST /api/v1/auth/logout succeeds with 200 and invalidates session
+    const logoutRes = await apiReq(env, '/api/v1/auth/logout', {
+      method: 'POST',
+      cookie: eve.cookie,
+      headers: { 'Sec-Fetch-Site': 'same-origin' },
+    })
+    assert.equal(logoutRes.status, 200)
+    assert.equal((await apiReq(env, '/api/v1/me', { cookie: eve.cookie })).status, 401)
+
+    // P1-6: refreshLeague with empty GITHUB_TOKEN and default fetch skips live GraphQL cleanly without 401 crash
+    const offlineRefresh = await refreshLeague(db, room.id, { day, githubToken: '', fetchImpl: undefined })
+    assert.ok(offlineRefresh && Array.isArray(offlineRefresh.standings))
+
+    // P1-9: Prototype-property login ('constructor') does not crash fetchReferenceCohort
+    const protoCohort = await fetchReferenceCohort(['acme/repo'], day, 'tok', async () => ({
+      ok: true,
+      async json() {
+        return {
+          data: {
+            search: {
+              issueCount: 1,
+              nodes: [{ id: 'pr1', author: { __typename: 'User', login: 'constructor' } }],
+            },
+          },
+        }
+      },
+    }))
+    assert.deepEqual(protoCohort.logins, ['constructor'])
+    assert.deepEqual(protoCohort.originsByLogin.constructor, [{ project: 'acme/repo', merges: 1 }])
+
+    // P2-1: fetchGitHubBatch rejects invalid days and ignores invalid logins with search operators
+    await assert.rejects(() => fetchGitHubBatch(['alice'], ['2026-12-08") { __typename } #'], 'tok', async () => ({ ok: true })))
+    let seenQuery = ''
+    await fetchGitHubBatch(['alice OR author:bob', 'valid-user'], ['2026-12-14'], 'tok', async (_u, opts) => {
+      seenQuery = JSON.parse(opts.body).query
+      return { ok: true, async json() { return { data: {} } } }
+    })
+    assert.equal(seenQuery.includes('OR author:bob'), false)
+    assert.equal(seenQuery.includes('valid-user'), true)
   } finally {
     db.close()
   }

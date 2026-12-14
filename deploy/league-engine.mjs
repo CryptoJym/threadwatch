@@ -17,6 +17,7 @@ export const BOT_REGEX =
   /(?:\[bot\]|[-_](?:ro)?bot$|^bot[-_]|dependabot|^renovate|^github-actions|^copilot$|^coderabbit|^claude-code$)/i
 
 export const REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+export const GITHUB_LOGIN_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i
 export const MAX_REFERENCE_REPOS = 10
 export const MAX_DAILY_LEAGUE_BONUS = 500
 export const DEFAULT_STALE_SECONDS = 1800
@@ -234,7 +235,7 @@ export function computeStandings(rows, weights, { memberLogins, referenceOrigins
       : []
 
   const normalized = []
-  const rowsByKey = {}
+  const rowsByKey = Object.create(null)
 
   for (const raw of rawList) {
     if (!raw || typeof raw !== 'object') continue
@@ -368,6 +369,11 @@ export async function fetchGitHubBatch(logins, days, token, fetchImpl = fetch) {
   if (!Array.isArray(days) || days.length === 0) {
     throw new Error('days array is required')
   }
+  for (const d of days) {
+    if (!isValidIsoDay(d)) {
+      throw new Error(`Invalid ISO day in fetchGitHubBatch: ${String(d)}`)
+    }
+  }
   const daySet = new Set(days)
   const startDay = days[0]
   const endDay = days[days.length - 1]
@@ -377,12 +383,12 @@ export async function fetchGitHubBatch(logins, days, token, fetchImpl = fetch) {
   for (const raw of Array.isArray(logins) ? logins : []) {
     const login = String(raw || '').trim()
     const lower = login.toLowerCase()
-    if (!login || seenLogin.has(lower) || isBotAccount(login, 'User')) continue
+    if (!login || !GITHUB_LOGIN_REGEX.test(login) || seenLogin.has(lower) || isBotAccount(login, 'User')) continue
     seenLogin.add(lower)
     cleanLogins.push(login)
   }
 
-  const byGithubId = {}
+  const byGithubId = Object.create(null)
   if (cleanLogins.length === 0) return byGithubId
 
   for (let offset = 0; offset < cleanLogins.length; offset += GITHUB_BATCH_SIZE) {
@@ -505,7 +511,7 @@ export async function fetchReferenceCohort(repos, endDay, token, fetchImpl = fet
   const window = rollingDays(endDay, 14)
   const startDay = window[0]
   const stopDay = window[window.length - 1]
-  const originsByLogin = {}
+  const originsByLogin = Object.create(null)
   const projects = []
 
   for (const repo of validRepos) {
@@ -521,13 +527,14 @@ export async function fetchReferenceCohort(repos, endDay, token, fetchImpl = fet
       const author = pr?.author
       if (!author || isBotAccount(author.login, author.__typename)) continue
       const login = author.login.trim().toLowerCase()
+      if (!GITHUB_LOGIN_REGEX.test(login)) continue
       counts.set(login, (counts.get(login) || 0) + 1)
     }
     const leaders = Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, limitPerRepo)
     for (const [login, merges] of leaders) {
-      if (!originsByLogin[login]) originsByLogin[login] = []
+      if (!Object.hasOwn(originsByLogin, login)) originsByLogin[login] = []
       originsByLogin[login].push({ project: repo, merges })
     }
     projects.push({ repo, count: Number(data?.search?.issueCount || nodes.length) })
@@ -600,11 +607,12 @@ export async function refreshLeague(
   // Validated reference cohort repos (capped at 10)
   const validatedRepos =
     league.include_reference_cohort === 1 ? validateReferenceRepos(league.reference_repos_json) : []
-  let referenceOrigins = {}
+  let referenceOrigins = Object.create(null)
   let referenceLogins = []
   let referenceProjects = []
 
-  const canFetchGitHub = Boolean(githubToken || typeof fetchImpl === 'function')
+  const hasCustomFetch = typeof fetchImpl === 'function' && fetchImpl !== fetch
+  const canFetchGitHub = Boolean(githubToken || hasCustomFetch)
   if (validatedRepos.length > 0 && canFetchGitHub) {
     try {
       const ref = await fetchReferenceCohort(validatedRepos, utcDay, githubToken || '', fetchImpl || fetch)
@@ -613,7 +621,7 @@ export async function refreshLeague(
       referenceLogins = ref.logins.filter((l) => !memberLogins.has(l))
     } catch {
       // Do not fail the league refresh if optional reference repo discovery is unavailable.
-      referenceOrigins = {}
+      referenceOrigins = Object.create(null)
       referenceLogins = []
       referenceProjects = []
     }
@@ -665,7 +673,7 @@ export async function refreshLeague(
   }
 
   // Fetch stale logins from GitHub and persist deduplicated cache keyed by immutable github_id
-  const fetchedByGithubId = {}
+  const fetchedByGithubId = Object.create(null)
   if (staleLogins.length > 0 && canFetchGitHub) {
     const batch = await fetchGitHubBatch(staleLogins, windowDays, githubToken || '', fetchImpl || fetch)
     Object.assign(fetchedByGithubId, batch)
@@ -735,7 +743,9 @@ export async function refreshLeague(
       display_name: member.display_name,
       avatar_url: member.avatar_url || '',
       is_member: true,
-      origins: referenceOrigins[member.github_login.toLowerCase()] || [],
+      origins: Object.hasOwn(referenceOrigins, member.github_login.toLowerCase())
+        ? referenceOrigins[member.github_login.toLowerCase()]
+        : [],
       ...series,
     })
   }
@@ -762,7 +772,9 @@ export async function refreshLeague(
       display_name: fetched?.display_name || cachedRef.github_login.toLowerCase(),
       avatar_url: fetched?.avatar_url || '',
       is_member: false,
-      origins: referenceOrigins[refLogin.toLowerCase()] || [],
+      origins: Object.hasOwn(referenceOrigins, refLogin.toLowerCase())
+        ? referenceOrigins[refLogin.toLowerCase()]
+        : [],
       ...series,
     })
   }

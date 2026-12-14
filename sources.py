@@ -14,7 +14,7 @@ DAY = 86400
 WINDOW = 7 * DAY
 AGENTS = ("Codex", "Antigravity", "Claude", "T3", "Cursor", "Grok")
 SECRET = re.compile(
-    r"(?i)(?:\b(?:bearer|password|passcode|token|secret|api[_ -]?key|authorization|verification code)\b\s*[:= ]+\s*\S+|\b(?:gh[pousr]_|sk-|AIza|xox[baprs]-|eyJ)[\w.-]{10,}|[\w+/=-]{48,}|\b\d{6,}\b|https?://\S+|\S+@\S+\.\w+)"
+    r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:\b(?:bearer|password|passcode|token|secret|api[_ -]?key|authorization|verification code)\b\s*[:= ]+\s*\S+)|\b(?:gh[pousr]_|sk-|AIza|xox[baprs]-|eyJ|glpat-|npm_|tw_dev_)[\w.-]{10,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|[\w+/=-]{48,}|\b\d{6,}\b|https?://\S+|\S+@\S+\.\w+)"
 )
 
 

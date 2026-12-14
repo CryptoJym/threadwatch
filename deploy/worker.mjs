@@ -158,8 +158,9 @@ export default {
       })
     }
 
-    // Multi-tenant v1 API enforces its own GitHub OAuth cookie, device Bearer token, and CSRF checks.
-    if (path === '/api/v1' || path.startsWith('/api/v1/')) {
+    // Multi-tenant v1 API is active ONLY when MULTIUSER=1 (enforcing its own GitHub OAuth cookie, device Bearer token, and CSRF checks).
+    // When MULTIUSER is unset (single-tenant mode), /api/v1/* stays behind Cloudflare Access and returns 404.
+    if (isMultiuser && (path === '/api/v1' || path.startsWith('/api/v1/'))) {
       const apiRes = await handleApiV1(request, env, jsonResponse)
       return withSecurityHeaders(apiRes)
     }
@@ -206,7 +207,7 @@ export default {
       }
     }
 
-    if (path === '/' || path === '/index.html') {
+    if (path === '/' || path === '/index.html' || path === '/threads') {
       return withSecurityHeaders(
         new Response(null, {
           status: 302,
@@ -214,6 +215,10 @@ export default {
         }),
         { 'Cache-Control': 'no-store' },
       )
+    }
+
+    if (path === '/api/v1' || path.startsWith('/api/v1/')) {
+      return jsonResponse({ ok: false, error: 'Multi-user API is disabled on this single-tenant instance' }, 404)
     }
 
     if (path === '/api/threads' || path.startsWith('/api/threads/')) {
@@ -228,10 +233,17 @@ export default {
     }
 
     if (env.ASSETS) {
-      const assetRes = await env.ASSETS.fetch(request)
+      const isSpaRewrite = isMultiuser && (path.startsWith('/join/') || path.startsWith('/u/'))
+      const assetReq = isSpaRewrite
+        ? new Request(new URL('/threads/index.html', url.origin).toString(), {
+            method: request.method,
+            headers: request.headers,
+          })
+        : request
+      const assetRes = await env.ASSETS.fetch(assetReq)
       return withSecurityHeaders(assetRes, {
         'Cache-Control':
-          path.startsWith('/threads') && (path.endsWith('/') || path.endsWith('.html'))
+          isSpaRewrite || (path.startsWith('/threads') && (path.endsWith('/') || path.endsWith('.html')))
             ? 'private, max-age=0, must-revalidate'
             : 'private, max-age=300',
       })
@@ -254,7 +266,7 @@ export default {
 
       const leagueIds = (rows?.results || []).map((r) => r.id)
       const githubToken = env.GITHUB_TOKEN || env.GITHUB_APP_TOKEN || ''
-      const fetchImpl = typeof env.__FETCH__ === 'function' ? env.__FETCH__ : fetch
+      const fetchImpl = typeof env.__FETCH__ === 'function' ? env.__FETCH__ : undefined
       const judgeFn = typeof env.__JUDGE__ === 'function' ? env.__JUDGE__ : undefined
 
       let refreshed = 0

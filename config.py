@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import socket
@@ -254,7 +255,7 @@ def self_metric_weights() -> dict[str, int]:
             key = str(k).strip().lower()
             if key not in SUPPORTED_SELF_METRICS:
                 continue
-            if isinstance(v, bool) or not isinstance(v, (int, float)):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
                 continue
             weight = int(round(v))
             if weight > 0:

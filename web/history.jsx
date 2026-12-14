@@ -374,6 +374,7 @@ function Details({ doc, day, select, first, row, goDay }) {
 function Method({ rows, player: p, data }) {
   const n = (k) => format(sum(rows, k))
   const historical = rows.filter((r) => r.day < data.tracking)
+  const corroboratedCount = p.corroborated ?? rows.filter((r) => r.proof > 1).length
   return (
     <details className="historyBox sourcesNote" id="methodology">
       <summary>What counts toward your streak and XP?</summary>
@@ -382,7 +383,7 @@ function Method({ rows, player: p, data }) {
           <h3>One day, one credit</h3>
           <p>
             Across {format(p.activeDays)} recorded workdays, {format(p.directDays)} have direct activity and{' '}
-            {format(p.corroborated)} have at least two kinds of evidence. Workdays include personal projects.
+            {format(corroboratedCount)} have at least two kinds of evidence. Workdays include personal projects.
           </p>
           <p>
             Direct activity covers user requests, surviving thread starts, filtered outbound work correspondence

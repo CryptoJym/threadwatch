@@ -47,16 +47,20 @@ export const group = (list, fn) =>
   Array.from(list.reduce((m, t) => m.set(fn(t), [...(m.get(fn(t)) || []), t]), new Map()))
 
 export const projectKey = (t) => t.company + ' · ' + t.project
-export const format = (n) => n.toLocaleString('en-US')
+export const format = (n) => Number(n || 0).toLocaleString('en-US')
 
 export function totals(rows) {
-  const tasks = rows.flatMap((t) => t.tasks),
-    subs = tasks.flatMap((t) => t.steps)
-  const prompts = rows.flatMap((t) => t.asks),
-    replies = rows.reduce((n, t) => n + t.replies, 0)
+  const safeRows = Array.isArray(rows) ? rows : []
+  const tasks = safeRows.flatMap((t) => (Array.isArray(t.tasks) ? t.tasks : [])),
+    subs = tasks.flatMap((t) => (Array.isArray(t.steps) ? t.steps : []))
+  const prompts = safeRows.flatMap((t) => (Array.isArray(t.asks) ? t.asks : [])),
+    replies = safeRows.reduce((n, t) => n + Number(t.replies || 0), 0)
   const done = tasks.filter((t) => t.done).length,
     steps = subs.filter((s) => s.done).length
-  const sets = [new Set(rows.filter((t) => t.asks.length).map((t) => t.id)), new Set(rows.map((t) => t.id))]
+  const sets = [
+    new Set(safeRows.filter((t) => Array.isArray(t.asks) && t.asks.length).map((t) => t.id)),
+    new Set(safeRows.map((t) => t.id)),
+  ]
   return {
     threads: sets[1].size,
     direct: sets[0].size,
@@ -100,7 +104,7 @@ export function series(times, live) {
 
 export function visible(rows, filters) {
   const { scope, host, agent, search, status } = filters
-  return rows.filter(
+  return (Array.isArray(rows) ? rows : []).filter(
     (t) =>
       (!scope ||
         (scope === 'Personal'
@@ -108,7 +112,7 @@ export function visible(rows, filters) {
           : scope === 'Company'
             ? !t.personal && t.company !== 'Sorting'
             : t.company === scope)) &&
-      (!host || t.hosts.includes(host)) &&
+      (!host || (Array.isArray(t.hosts) && t.hosts.includes(host))) &&
       (!agent || t.agent === agent) &&
       (!status || status === t.status) &&
       (!search ||
@@ -118,7 +122,10 @@ export function visible(rows, filters) {
           t.company,
           t.agent,
           t.summary,
-          ...t.tasks.flatMap((a) => [a.name, ...a.steps.map((s) => s.name)]),
+          ...(Array.isArray(t.tasks) ? t.tasks : []).flatMap((a) => [
+            a.name,
+            ...(Array.isArray(a.steps) ? a.steps : []).map((s) => s.name),
+          ]),
         ]
           .join(' ')
           .toLowerCase()

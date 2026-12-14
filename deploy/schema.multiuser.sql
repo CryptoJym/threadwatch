@@ -121,6 +121,13 @@ CREATE TABLE IF NOT EXISTS user_impact_reviews (
   PRIMARY KEY (user_id, end_day)
 );
 
+-- 10b. Private per-user preferences (custom self-metric weights, UI preferences)
+CREATE TABLE IF NOT EXISTS user_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  prefs_json TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL
+);
+
 -- 11. Competitive leagues & invite-only rooms
 CREATE TABLE IF NOT EXISTS leagues (
   id TEXT PRIMARY KEY,
@@ -132,6 +139,7 @@ CREATE TABLE IF NOT EXISTS leagues (
   invite_expires_at INTEGER,
   invite_rotated_at INTEGER,
   invite_max_uses INTEGER CHECK (invite_max_uses IS NULL OR invite_max_uses > 0),
+  invite_uses INTEGER NOT NULL DEFAULT 0 CHECK (invite_uses >= 0),
   owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   scoring_mode TEXT NOT NULL DEFAULT 'github_verified' CHECK (scoring_mode IN ('github_verified', 'coop_xp')),
   include_reference_cohort INTEGER NOT NULL DEFAULT 1 CHECK (include_reference_cohort IN (0, 1)),

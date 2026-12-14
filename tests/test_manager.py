@@ -959,6 +959,56 @@ class ManagerEngineTests(unittest.TestCase):
         self.assertIn("--resume", logged[1]["argv"])
         self.assertEqual(logged[1]["argv"][logged[1]["argv"].index("--resume") + 1], "conv-subproc-1")
 
+    def test_critic_p2_redaction_nan_weights_and_empty_done_evidence(self):
+        # P2-5: AWS AKIA, GitLab glpat-, npm_, tw_dev_, and PEM private key headers must be redacted
+        for secret in (
+            "AKIAIOSFODNN7EXAMPLE",
+            "glpat-1234567890abcdefghij",
+            "npm_1234567890abcdefghijklmnopqrstuvwxyz",
+            "tw_dev_1234567890abcdefghij",
+            "-----BEGIN RSA PRIVATE KEY-----",
+        ):
+            cleaned = sources.clean(f"leaked {secret} here")
+            self.assertNotIn(secret, cleaned)
+            self.assertIn("[private]", cleaned)
+
+        # P2-6a: JSON NaN/Infinity weights in config.json must not raise ValueError
+        self.cfg_path.write_text('{"self_metrics": {"quality": NaN, "focus": 40, "efficiency": Infinity}}', encoding="utf-8")
+        weights = config.self_metric_weights()
+        self.assertEqual(weights, {"focus": 40})
+
+        # P2-6b: 0-completed-task / 0-reply ask+progress thread with status=='done' must NOT pass improvement evidence check
+        self.add_thread(
+            "u_empty_done",
+            roles=("ask", "progress"),
+            status="done",
+            tasks=[{"name": "Unfinished task", "proof": 0, "steps": []}],
+            title="Zero-reply progress thread",
+        )
+        raw = {
+            "assignments": [
+                {"uid": "u_empty_done", "company": "Acme", "project": "Billing", "bucket_id": "core_shipping"}
+            ],
+            "projects": [],
+            "improvements": [
+                {
+                    "company": "Acme",
+                    "project": "Billing",
+                    "bucket_id": "core_shipping",
+                    "title": "Unverified claim",
+                    "detail": "No tasks or replies backed this.",
+                    "category": "quality",
+                    "impact": "high",
+                    "proof_uid": "u_empty_done",
+                }
+            ],
+            "scores": {"efficiency": 50, "quality": 50, "focus": 50},
+            "rationale": "Test rejection.",
+            "state_summary": "Test.",
+        }
+        with self.assertRaises(ValueError):
+            manager.validate_briefing(self.db, self.today, raw, {"core_shipping"})
+
 
 if __name__ == "__main__":
     unittest.main()

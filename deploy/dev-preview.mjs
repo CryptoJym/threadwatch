@@ -650,7 +650,7 @@ http
     const webReq = new Request(`${origin}${req.url}`, {
       method: req.method,
       headers: req.headers,
-      body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
+      body: req.method === 'GET' || req.method === 'HEAD' || chunks.length === 0 ? undefined : Buffer.concat(chunks),
     })
     const webRes = await worker.fetch(webReq, env)
     const bodyBuf = Buffer.from(await webRes.arrayBuffer())

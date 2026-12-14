@@ -78,12 +78,13 @@ const word = (n, s) => format(n) + ' ' + s + (n === 1 ? '' : 's')
 const cx = (...args) => args.filter(Boolean).join(' ')
 const agentColor = (a) => palette[a] || '#8158b0'
 function Agent({ agent, large = false }) {
+  const name = String(agent || 'Agent')
   return (
-    <span className={cx('agentLogo', large && 'large')} style={{ background: agentColor(agent) }}>
-      {['Codex', 'Antigravity', 'Claude', 'Cursor'].includes(agent) ? (
-        <img src={'/threads/' + agent.toLowerCase() + '.svg'} alt="" />
+    <span className={cx('agentLogo', large && 'large')} style={{ background: agentColor(name) }}>
+      {['Codex', 'Antigravity', 'Claude', 'Cursor'].includes(name) ? (
+        <img src={'/threads/' + name.toLowerCase() + '.svg'} alt="" />
       ) : (
-        <span>{agent.startsWith('T3') ? 'T3' : 'G'}</span>
+        <span>{name.startsWith('T3') ? 'T3' : name.slice(0, 1).toUpperCase()}</span>
       )}
     </span>
   )
@@ -458,18 +459,20 @@ function Projects({ rows, full, open, viewAll, manager }) {
 }
 function Detail({ t, seen, mark, showProject }) {
   const s = totals([t])
+  const tasks = Array.isArray(t.tasks) ? t.tasks : []
+  const hosts = Array.isArray(t.hosts) ? t.hosts : []
   return (
     <>
       <div className="eyebrow">
         <Agent agent={t.agent} />
-        {t.agent} <span>·</span> {t.hosts.join(' + ')}
+        {t.agent || 'Agent'} {hosts.length > 0 && <><span>·</span> {hosts.join(' + ')}</>}
       </div>
-      <h2>{t.title}</h2>
+      <h2>{t.title || 'Untitled thread'}</h2>
       <div className="meta">
         <Status t={t} />
         <small>
           {t.day ? dateLabel(t.day) + ' · ' : ''}
-          {timeLabel(t.last)} {zoneShort(t.last)}
+          {t.last ? `${timeLabel(t.last)} ${zoneShort(t.last)}` : 'Active'}
         </small>
       </div>
       {t.company !== 'Sorting' && (
@@ -482,7 +485,7 @@ function Detail({ t, seen, mark, showProject }) {
         <p className="warning">
           {t.error
             ? 'The agent reported an error.'
-            : Date.now() / 1000 - t.active >= 2700
+            : Date.now() / 1000 - (t.active || 0) >= 2700
               ? 'No activity for at least 45 minutes.'
               : 'Neon flagged this thread for a check-in.'}
         </p>
@@ -490,7 +493,7 @@ function Detail({ t, seen, mark, showProject }) {
       <div className="detailStats">
         {word(s.asks, 'interaction')} · {s.replies} agent {s.replies === 1 ? 'reply' : 'replies'} · {s.xp} XP
       </div>
-      {t.tasks.length > 0 && (
+      {tasks.length > 0 && (
         <h3>
           Tasks{' '}
           <span>
@@ -498,9 +501,9 @@ function Detail({ t, seen, mark, showProject }) {
           </span>
         </h3>
       )}
-      {t.tasks.map((task, i) => (
+      {tasks.map((task, i) => (
         <section className="checklist" key={i}>
-          {[task, ...task.steps].map((item, j) => (
+          {[task, ...(Array.isArray(task.steps) ? task.steps : [])].map((item, j) => (
             <div className={cx(j && 'nested', item.done && 'complete')} key={j}>
               {item.done ? <CheckCircle weight="fill" /> : <Circle />}
               <span>{item.name}</span>
@@ -560,7 +563,10 @@ function System({ doc, refresh, stale }) {
         {doc.neon?.retry && 'A review needs a retry.'}
       </p>
       <p>
-        Last published {timeLabel(doc.published)} {zoneShort(doc.published)}. {stale && 'One or more sources are delayed. '}
+        {doc.published
+          ? `Last published ${timeLabel(doc.published)} ${zoneShort(doc.published)}. `
+          : 'Waiting for the first device pulse. '}
+        {stale && 'One or more sources are delayed. '}
         Offline collectors queue updates until connectivity returns.
       </p>
       <button className="primary" onClick={refresh}>
@@ -659,7 +665,102 @@ const DEMO_PARTICIPANTS = [
   { github_id: 900202, github_login: 'devon-park', display_name: 'Devon Park', timezone: 'America/New_York' },
 ]
 
-function AuthGate({ onDevLogin, busy, error }) {
+function PublicProfilePage({ login }) {
+  const [card, setCard] = useState(null)
+  const [status, setStatus] = useState('loading')
+  useEffect(() => {
+    fetch('/api/v1/u/' + encodeURIComponent(login), { cache: 'no-store' })
+      .then(async (r) => {
+        if (!r.ok) {
+          setStatus('notfound')
+          return
+        }
+        setCard(await r.json())
+        setStatus('ok')
+      })
+      .catch(() => setStatus('notfound'))
+  }, [login])
+  if (status === 'loading') {
+    return (
+      <main className="loading">
+        <img width="42" src="/threads/mark.svg" alt="" />
+        <b>Loading builder card…</b>
+      </main>
+    )
+  }
+  if (status !== 'ok' || !card) {
+    return (
+      <main className="authGate">
+        <div className="eyebrow">
+          <img width="26" src="/threads/mark.svg" alt="" />
+          Threadwatch
+        </div>
+        <h1>Builder profile unavailable</h1>
+        <p>This builder has not enabled a public profile card or does not exist.</p>
+        <a className="primary" href="/threads/">
+          Open Threadwatch <ArrowRight weight="bold" />
+        </a>
+      </main>
+    )
+  }
+  const gh = card.verified_github
+  const tel = card.collector_telemetry
+  return (
+    <main className="authGate">
+      <div className="eyebrow">
+        <img width="26" src="/threads/mark.svg" alt="" />
+        Verified Builder Card
+      </div>
+      <h1>{card.user.display_name || '@' + card.user.github_login}</h1>
+      <p>@{card.user.github_login}</p>
+      {gh && (
+        <div className="rulelist">
+          <div>
+            <span>Global League Rank (Verified GitHub)</span>
+            <b>
+              #{gh.rank} of {gh.total_players} ({gh.points.toFixed(1)} pts)
+            </b>
+          </div>
+          <div>
+            <span>7-day Public Merged PRs</span>
+            <b>{format(gh.merges_7d)}</b>
+          </div>
+          <div>
+            <span>7-day Public Commits</span>
+            <b>{format(gh.commits_7d)}</b>
+          </div>
+          <div>
+            <span>Active Days (7d)</span>
+            <b>{gh.active_days_7d} / 7</b>
+          </div>
+        </div>
+      )}
+      {tel && (
+        <div className="rulelist">
+          <div>
+            <span>Level (Collector Telemetry)</span>
+            <b>Level {tel.level}</b>
+          </div>
+          <div>
+            <span>Total XP</span>
+            <b>{format(tel.total_xp)} XP</b>
+          </div>
+          <div>
+            <span>Work Streak</span>
+            <b>{tel.streak} days</b>
+          </div>
+        </div>
+      )}
+      <a className="primary" href="/threads/">
+        Open Threadwatch <ArrowRight weight="bold" />
+      </a>
+    </main>
+  )
+}
+
+function AuthGate({ onDevLogin, busy, error, redirectTo = '/threads/' }) {
+  const oauthHref =
+    '/api/v1/auth/github/start' + (redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : '')
   return (
     <main className="authGate">
       <div className="eyebrow">
@@ -671,7 +772,7 @@ function AuthGate({ onDevLogin, busy, error }) {
         Track your private threads, strategic buckets, daily project improvements, and Gemini 4 Neon Extra High
         efficiency scorecards completely separately—while competing fairly on server-verified public GitHub output.
       </p>
-      <a className="primary" href="/api/v1/auth/github/start">
+      <a className="primary" href={oauthHref}>
         Sign in with GitHub <ArrowUpRight weight="bold" />
       </a>
       {IS_LOOPBACK && (
@@ -700,8 +801,8 @@ function AuthGate({ onDevLogin, busy, error }) {
   )
 }
 
-function AccountPanel({ me, onRevoke, onApproveCode, onLogout, onDevLogin, busy }) {
-  const [code, setCode] = useState('')
+function AccountPanel({ me, initialCode = '', onRevoke, onApproveCode, onLogout, onDevLogin, busy }) {
+  const [code, setCode] = useState(initialCode)
   const [msg, setMsg] = useState('')
   const approve = async (e) => {
     e.preventDefault()
@@ -795,12 +896,12 @@ function AccountPanel({ me, onRevoke, onApproveCode, onLogout, onDevLogin, busy 
   )
 }
 
-function RoomModal({ initialMode = 'create', onCreate, onJoin, busy }) {
+function RoomModal({ initialMode = 'create', initialJoinCode = '', onCreate, onJoin, busy }) {
   const [mode, setMode] = useState(initialMode)
   const [name, setName] = useState('')
   const [visibility, setVisibility] = useState('invite')
   const [coop, setCoop] = useState(true)
-  const [joinCode, setJoinCode] = useState('')
+  const [joinCode, setJoinCode] = useState(initialJoinCode)
   const [result, setResult] = useState(null)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
@@ -997,10 +1098,29 @@ function loadUserWeights(login, serverWeights) {
 }
 
 function App() {
+  const publicUserMatch = /^\/u\/([^/]+)\/?$/.exec(location.pathname)
+  if (publicUserMatch) {
+    let decoded = ''
+    try {
+      decoded = decodeURIComponent(publicUserMatch[1])
+    } catch {}
+    return <PublicProfilePage login={decoded} />
+  }
+  const joinRouteMatch = /^\/join\/([^/]+)\/?$/.exec(location.pathname)
+  const initialJoinCode = (() => {
+    if (!joinRouteMatch) return ''
+    try {
+      return decodeURIComponent(joinRouteMatch[1])
+    } catch {
+      return ''
+    }
+  })()
+  const initialDeviceCode = new URLSearchParams(location.search).get('device_code') || ''
+
   const [doc, setDoc] = useState(null),
     [error, fail] = useState(''),
     [requested, requestDay] = useState(''),
-    [tab, changeTab] = useState(() => TAB_FROM_HASH[location.hash] || 'Overview')
+    [tab, changeTab] = useState(() => (initialJoinCode ? 'League' : TAB_FROM_HASH[location.hash] || 'Overview'))
   const [f, filters] = useState(defaultFilters),
     [dialog, modal] = useState(null),
     [all, showAll] = useState(false),
@@ -1016,6 +1136,7 @@ function App() {
   const [selfWeights, setSelfWeights] = useState(() => loadSavedWeights())
   const [draftWeights, setDraftWeights] = useState(() => loadSavedWeights())
   const [savingMetrics, setSavingMetrics] = useState(false)
+  const handledDeepLinkRef = useRef(false)
 
   const refresh = () => reload((v) => v + 1)
 
@@ -1101,7 +1222,7 @@ function App() {
         const data = await response.json()
         if (!controller.signal.aborted) {
           if (data.timezone) setZone(data.timezone)
-          if (data.manager?.scorecard?.weights && !localStorage.getItem('tw.selfMetrics')) {
+          if (mode !== 'v1' && data.manager?.scorecard?.weights && !localStorage.getItem('tw.selfMetrics')) {
             const norm = normalizeWeights(data.manager.scorecard.weights)
             setSelfWeights(norm)
             setDraftWeights(norm)
@@ -1194,10 +1315,26 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (apiMode !== 'v1' || !doc || handledDeepLinkRef.current) return
+    if (initialDeviceCode) {
+      handledDeepLinkRef.current = true
+      modal({ type: 'account', initialCode: initialDeviceCode })
+    } else if (initialJoinCode) {
+      handledDeepLinkRef.current = true
+      modal({ type: 'room', mode: 'join', initialJoinCode })
+    }
+  }, [apiMode, doc])
+
   async function logout() {
     setBusy(true)
+    fail('')
     try {
-      await fetch('/api/v1/auth/logout', { method: 'POST' })
+      const res = await fetch('/api/v1/auth/logout', { method: 'POST' })
+      if (!res.ok) {
+        fail('Could not sign out. Please try again.')
+        return
+      }
       modal(null)
       setDoc(null)
       setMeData(null)
@@ -1205,6 +1342,8 @@ function App() {
       setActiveLeagueId('')
       setActiveStandings(null)
       setApiMode('unauth')
+    } catch {
+      fail('Could not sign out. Please try again.')
     } finally {
       setBusy(false)
     }
@@ -1212,9 +1351,17 @@ function App() {
 
   async function revokeDevice(id) {
     setBusy(true)
+    fail('')
     try {
       const res = await fetch(`/api/v1/devices/${encodeURIComponent(id)}`, { method: 'DELETE' })
-      if (res.ok) refresh()
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        fail(data.error || 'Could not revoke device.')
+        return
+      }
+      refresh()
+    } catch {
+      fail('Could not revoke device.')
     } finally {
       setBusy(false)
     }
@@ -1294,20 +1441,35 @@ function App() {
   }
 
   async function rotateInvite(leagueId) {
+    fail('')
     try {
       const res = await fetch(`/api/v1/leagues/${encodeURIComponent(leagueId)}/invite/rotate`, {
         method: 'POST',
       })
       const data = await res.json().catch(() => ({}))
-      if (res.ok && data.invite_code) setRotatedInvite(data.invite_code)
-    } catch {}
+      if (!res.ok) {
+        fail(data.error || 'Could not rotate invite code.')
+        return
+      }
+      if (data.invite_code) setRotatedInvite(data.invite_code)
+    } catch {
+      fail('Could not rotate invite code.')
+    }
   }
 
   async function triggerLeagueRefresh(leagueId) {
+    fail('')
     try {
-      await fetch(`/api/v1/leagues/${encodeURIComponent(leagueId)}/refresh`, { method: 'POST' })
+      const res = await fetch(`/api/v1/leagues/${encodeURIComponent(leagueId)}/refresh`, { method: 'POST' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        fail(data.error || 'Could not refresh league.')
+        return
+      }
       refresh()
-    } catch {}
+    } catch {
+      fail('Could not refresh league.')
+    }
   }
 
   async function saveSelfMetrics() {
@@ -1332,7 +1494,8 @@ function App() {
   }
 
   if (apiMode === 'unauth') {
-    return <AuthGate onDevLogin={devLogin} busy={busy} error={error} />
+    const targetRedirect = location.pathname + location.search + location.hash
+    return <AuthGate onDevLogin={devLogin} busy={busy} error={error} redirectTo={targetRedirect} />
   }
   if (!doc)
     return (
@@ -1785,6 +1948,7 @@ function App() {
           {dialog.type === 'account' && (
             <AccountPanel
               me={meData}
+              initialCode={dialog.initialCode || ''}
               busy={busy}
               onRevoke={revokeDevice}
               onApproveCode={approveDeviceCode}
@@ -1793,7 +1957,13 @@ function App() {
             />
           )}
           {dialog.type === 'room' && (
-            <RoomModal initialMode={dialog.mode} onCreate={createLeague} onJoin={joinLeague} busy={busy} />
+            <RoomModal
+              initialMode={dialog.mode}
+              initialJoinCode={dialog.initialJoinCode || ''}
+              onCreate={createLeague}
+              onJoin={joinLeague}
+              busy={busy}
+            />
           )}
           {error && <p className="warning">{error}</p>}
         </Dialog>
