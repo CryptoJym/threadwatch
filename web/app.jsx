@@ -8,6 +8,18 @@ import {
   CelebrateBurst,
 } from './gamify.jsx'
 import {
+  useStudioPrefs,
+  PeriodBar,
+  ChronoHorizonHero,
+  ComparativeBench,
+  WorkflowsMatrix,
+  QualityObservatory,
+  QualityStampBar,
+  StudioCustomizer,
+} from './atelier.jsx'
+import { computeWindowComparison, shiftDayIso } from './windows.mjs'
+import { computeWorkQuality, loadQualityStamps, saveQualityStamps } from './quality.mjs'
+import {
   FocusDashboard,
   FocusStrip,
   SelfMetricsEditor,
@@ -17,7 +29,7 @@ import {
   normalizeWeights,
 } from './manager.jsx'
 import { avatar } from './levels.mjs'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CheckCircle,
@@ -54,6 +66,7 @@ import {
   Trash,
   UsersThree,
   Copy,
+  PaintBrushBroad,
 } from '@phosphor-icons/react'
 import {
   ago,
@@ -467,10 +480,11 @@ function Projects({ rows, full, open, viewAll, manager }) {
     </section>
   )
 }
-function Detail({ t, seen, mark, showProject }) {
+function Detail({ t, seen, mark, showProject, qualityStamp = '', onStamp }) {
   const s = totals([t])
   const tasks = Array.isArray(t.tasks) ? t.tasks : []
   const hosts = Array.isArray(t.hosts) ? t.hosts : []
+  const stampKey = t.id || t.review
   return (
     <>
       <div className="eyebrow">
@@ -503,6 +517,12 @@ function Detail({ t, seen, mark, showProject }) {
       <div className="detailStats">
         {word(s.asks, 'interaction')} · {s.replies} agent {s.replies === 1 ? 'reply' : 'replies'} · {s.xp} XP
       </div>
+      {onStamp && (
+        <div className="detailQualityRow">
+          <span>Your quality rating</span>
+          <QualityStampBar threadId={stampKey} value={qualityStamp} onStamp={onStamp} />
+        </div>
+      )}
       {tasks.length > 0 && (
         <h3>
           Tasks{' '}
@@ -653,6 +673,7 @@ function Rules({ rows, player }) {
   )
 }
 const TAB_FROM_HASH = {
+  '#workflows': 'Workflows',
   '#focus': 'Focus',
   '#projects': 'Projects',
   '#review': 'Review',
@@ -661,6 +682,7 @@ const TAB_FROM_HASH = {
 }
 const HASH_FROM_TAB = {
   Overview: '',
+  Workflows: '#workflows',
   Focus: '#focus',
   Projects: '#projects',
   Review: '#review',
@@ -1153,9 +1175,97 @@ function App() {
   const [selfWeights, setSelfWeights] = useState(() => loadSavedWeights())
   const [draftWeights, setDraftWeights] = useState(() => loadSavedWeights())
   const [savingMetrics, setSavingMetrics] = useState(false)
-  const [skin, setSkin] = useCabinetSkin()
+  const [studioPrefs, updateStudioPrefs, resetStudioPrefs] = useStudioPrefs()
+  const [windowId, setWindowId] = useState(() => studioPrefs.defaultWindow || 'workday')
+  const [windowDocs, setWindowDocs] = useState({})
+  const [qualityStamps, setQualityStamps] = useState(loadQualityStamps)
   const [celebrate, setCelebrate] = useState(null)
   const handledDeepLinkRef = useRef(false)
+  const skin = studioPrefs.theme
+  const setSkin = (nextTheme) => updateStudioPrefs({ theme: nextTheme })
+
+  const stampThreadQuality = (threadId, rating) => {
+    if (!threadId) return
+    setQualityStamps((old) => {
+      const next = { ...old }
+      if (rating) next[threadId] = rating
+      else delete next[threadId]
+      saveQualityStamps(next)
+      return next
+    })
+    // Best-effort sync to local personal server sidecar if supported
+    fetch('/api/threads/quality', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: threadId, rating }),
+    }).catch(() => {})
+  }
+
+  // Hydrate server-side quality stamps in local personal mode when available
+  useEffect(() => {
+    if (apiMode !== 'single') return
+    fetch('/api/threads/quality', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.stamps && typeof data.stamps === 'object') {
+          setQualityStamps((old) => {
+            const merged = { ...data.stamps, ...old }
+            saveQualityStamps(merged)
+            return merged
+          })
+        }
+      })
+      .catch(() => {})
+  }, [apiMode])
+
+  // Prefetch adjacent day snapshots for true rolling 24h / same-hour Workday / 3d / 7d comparatives
+  useEffect(() => {
+    if (!doc?.day || (apiMode !== 'single' && apiMode !== 'v1')) return
+    const avail = new Set(Array.isArray(doc.days) ? doc.days : [])
+    const lookback = windowId === '7d' ? 6 : windowId === '3d' ? 4 : 2
+    const needed = []
+    for (let offset = 1; offset <= lookback; offset++) {
+      const d = shiftDayIso(doc.day, -offset)
+      if (avail.has(d) && !windowDocs[d]) needed.push(d)
+    }
+    if (!needed.length) return
+    const controller = new AbortController()
+    const endpoint = apiMode === 'v1' ? '/api/v1/board' : '/api/threads'
+    Promise.allSettled(
+      needed.map(async (d) => {
+        const res = await fetch(`${endpoint}?day=${encodeURIComponent(d)}`, {
+          signal: controller.signal,
+          cache: 'no-store',
+        })
+        if (!res.ok) return null
+        return [d, await res.json()]
+      }),
+    ).then((results) => {
+      if (controller.signal.aborted) return
+      const patch = {}
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value) patch[r.value[0]] = r.value[1]
+      }
+      if (Object.keys(patch).length) setWindowDocs((old) => ({ ...old, ...patch }))
+    })
+    return () => controller.abort()
+  }, [doc?.day, apiMode, windowId])
+
+  const windowComp = useMemo(
+    () => computeWindowComparison({ doc, windowId, windowDocs }),
+    [doc, windowId, windowDocs],
+  )
+  const windowQuality = useMemo(
+    () =>
+      computeWorkQuality({
+        curThreads: windowComp.threads,
+        prevThreads: windowComp.prevThreads,
+        stamps: qualityStamps,
+        manager: doc ? deriveManager(doc) : null,
+        days: windowComp.window.days,
+      }),
+    [windowComp, qualityStamps, doc],
+  )
 
   useEffect(() => {
     if (!celebrate) return
@@ -1331,6 +1441,7 @@ function App() {
       if (!res.ok) throw Error('Preview sign-in is disabled.')
       setActiveLeagueId('')
       setActiveStandings(null)
+      setWindowDocs({})
       setRotatedInvite('')
       modal(null)
       changeTab('Overview')
@@ -1370,6 +1481,7 @@ function App() {
       setLeagues([])
       setActiveLeagueId('')
       setActiveStandings(null)
+      setWindowDocs({})
       setApiMode('unauth')
     } catch {
       fail('Could not sign out. Please try again.')
@@ -1631,7 +1743,8 @@ function App() {
   const needs = tab === 'Review',
     chronicle = tab === 'History',
     competition = tab === 'League',
-    focusView = tab === 'Focus'
+    focusView = tab === 'Focus',
+    workflowsView = tab === 'Workflows'
   const dayOptions = availableDays.map((d) => [
     d,
     dateLabel(d, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }),
@@ -1653,6 +1766,132 @@ function App() {
   const derivedManager = deriveManager(doc)
   const metricValues = computeCustomScore(derivedManager, doc, selfWeights).values
   const meUser = meData?.user || meData
+  const windowThreads = tab === 'Overview' && windowId !== 'workday' ? visible(windowComp.threads, f) : rows
+  const windowBase = tab === 'Overview' && windowId !== 'workday'
+    ? visible(windowComp.threads, { scope: f.scope, host: f.host, agent: f.agent })
+    : base
+
+  const renderOverviewStream = () => (
+    <div className="columns" key="stream">
+      <section className="box stream">
+        <div className="boxTitle">
+          <div className="heading">
+            <h2>Threads</h2>
+            <span className="count">{windowThreads.length}</span>
+            {windowId !== 'workday' && <span className="windowMiniTag">{windowComp.window.label}</span>}
+          </div>
+          <div className="tools">
+            {searchbox}
+            <Select
+              options={[['', 'All statuses'], ...Object.entries(states)]}
+              label="Thread status"
+              value={f.status}
+              onChange={(v) => filter({ status: v })}
+              className={cx('iconFilter', f.status && 'filtered')}
+            >
+              <FadersHorizontal size={18} />
+              {f.status && <span>{states[f.status]}</span>}
+            </Select>
+          </div>
+        </div>
+        {windowThreads.map((t) => (
+          <Thread key={t.id + (t.day || '')} t={t} live={live} reviewed={false} open={open} />
+        ))}
+        {!windowThreads.length && (
+          <div className="empty">
+            No threads match this view.
+            <button className="textButton" onClick={() => filters(defaultFilters)}>
+              Clear filters
+            </button>
+          </div>
+        )}
+      </section>
+      <aside>
+        <Agents
+          rows={visible(windowId !== 'workday' ? windowComp.threads : doc.threads, { scope: f.scope, host: f.host })}
+          pick={(v) => filter({ agent: v })}
+          value={f.agent}
+          hosts={live ? doc.sources : null}
+          setHost={(v) => filter({ host: v })}
+          host={f.host}
+        />
+        <Projects rows={windowBase} open={project} viewAll={() => changeTab('Projects')} manager={derivedManager} />
+        {live && (
+          <button className="manager" onClick={() => nav('Focus')}>
+            <Sparkle weight="fill" />
+            <span>
+              <b>Neon · Extra High</b>
+              <small>
+                {derivedManager.agent?.standingSession
+                  ? `Standing cycle #${derivedManager.agent.cycleCount} · Score ${computeCustomScore(derivedManager, doc, selfWeights).composite}/100`
+                  : doc.neon?.queue
+                    ? word(doc.neon.queue, 'update') + ' queued'
+                    : 'Open Focus & efficiency brief'}
+              </small>
+            </span>
+            <CaretRight />
+          </button>
+        )}
+      </aside>
+    </div>
+  )
+
+  const overviewModules = {
+    hero: (
+      <ChronoHorizonHero
+        key="hero"
+        comp={windowComp}
+        doc={doc}
+        onLeague={() => nav('League')}
+        onInfo={() => modal({ type: 'xp' })}
+      />
+    ),
+    quality: (
+      <QualityObservatory
+        key="quality"
+        comp={windowComp}
+        manager={derivedManager}
+        stamps={qualityStamps}
+        onStamp={stampThreadQuality}
+        onOpenThread={open}
+      />
+    ),
+    compare: (
+      <ComparativeBench
+        key="compare"
+        comp={windowComp}
+        onLeague={() => nav('League')}
+        onWorkflows={() => nav('Workflows')}
+      />
+    ),
+    workflows: (
+      <WorkflowsMatrix
+        key="workflows"
+        comp={windowComp}
+        manager={derivedManager}
+        quality={windowQuality}
+        selectedAgent={f.agent}
+        onSelectAgent={(v) => filter({ agent: v })}
+        onOpenWorkflows={() => nav('Workflows')}
+      />
+    ),
+    quests: (
+      <DailyQuestDeck
+        key="quests"
+        doc={doc}
+        rows={windowBase}
+        queue={queue}
+        manager={derivedManager}
+        leagueData={leagueDisplay}
+        goals={studioPrefs}
+        onNav={nav}
+        onOpenFirstReview={open}
+      />
+    ),
+    focusStrip: <FocusStrip key="focusStrip" doc={doc} weights={selfWeights} onOpenFocus={() => nav('Focus')} />,
+    stream: renderOverviewStream(),
+  }
+
   return (
     <>
       <header>
@@ -1662,7 +1901,7 @@ function App() {
             Threadwatch
           </button>
           <nav>
-            {['Overview', 'Focus', 'Projects', 'Review', 'League', 'History'].map((page) => (
+            {['Overview', 'Workflows', 'Focus', 'Projects', 'Review', 'League', 'History'].map((page) => (
               <button key={page} aria-current={tab === page ? 'page' : undefined} onClick={() => nav(page)}>
                 {page}
                 {page === 'Review' && queue.length > 0 && <span className="badge">{queue.length}</span>}
@@ -1671,6 +1910,15 @@ function App() {
           </nav>
           <div className="rightnav">
             <SkinSwitcher skin={skin} onChange={setSkin} />
+            <button
+              className="studioBtn"
+              onClick={() => modal({ type: 'studio' })}
+              aria-label="Customize board studio"
+              title="Customize theme, layout, modules & targets"
+            >
+              <PaintBrushBroad size={15} weight="bold" />
+              <span>Atelier</span>
+            </button>
             {apiMode === 'v1' && meUser?.github_login && (
               <button
                 className="accountChip"
@@ -1724,13 +1972,17 @@ function App() {
                   ? 'Builder league'
                   : focusView
                     ? 'Focus & efficiency'
-                    : tab === 'Overview'
-                      ? live
-                        ? 'Today’s activity'
-                        : 'Daily activity'
-                      : needs
-                        ? 'Review queue'
-                        : 'Projects'}
+                    : workflowsView
+                      ? 'My workflows'
+                      : tab === 'Overview'
+                        ? windowId === 'workday'
+                          ? live
+                            ? 'Today’s activity'
+                            : 'Daily activity'
+                          : windowComp.window.label + ' pulse'
+                        : needs
+                          ? 'Review queue'
+                          : 'Projects'}
             </h1>
             {!chronicle && !competition && live && doc.neon?.queue > 0 && (
               <button className="queueNote" onClick={() => modal({ type: 'system' })}>
@@ -1741,7 +1993,7 @@ function App() {
           </div>
           {!chronicle && (
             <div className="buttons">
-              {!competition && !focusView && (
+              {!competition && !focusView && !workflowsView && (
                 <Select
                   options={scopes}
                   label="Work type or company"
@@ -1771,34 +2023,18 @@ function App() {
             </div>
           )}
         </div>
+        {(tab === 'Overview' || workflowsView) && (
+          <PeriodBar windowId={windowId} onChange={setWindowId} comp={windowComp} />
+        )}
         {tab === 'Overview' && (
-          <>
-            <Ticker
-              items={queue}
-              open={open}
-              review={() => {
-                changeTab('Review')
-                filter({ search: '', status: '' })
-              }}
-            />
-            <Score
-              doc={doc}
-              onLeague={() => nav('League')}
-              rows={base}
-              live={live}
-              onInfo={() => modal({ type: 'xp' })}
-            />
-            <DailyQuestDeck
-              doc={doc}
-              rows={base}
-              queue={queue}
-              manager={derivedManager}
-              leagueData={leagueDisplay}
-              onNav={nav}
-              onOpenFirstReview={open}
-            />
-            <FocusStrip doc={doc} weights={selfWeights} onOpenFocus={() => nav('Focus')} />
-          </>
+          <Ticker
+            items={queue}
+            open={open}
+            review={() => {
+              changeTab('Review')
+              filter({ search: '', status: '' })
+            }}
+          />
         )}
         {(f.agent || f.host) && (
           <div className="applied">
@@ -1820,6 +2056,29 @@ function App() {
               changeDay(d)
             }}
           />
+        ) : workflowsView ? (
+          <div className="workflowsPage">
+            <QualityObservatory
+              comp={windowComp}
+              manager={derivedManager}
+              stamps={qualityStamps}
+              onStamp={stampThreadQuality}
+              onOpenThread={open}
+            />
+            <ComparativeBench
+              comp={windowComp}
+              onLeague={() => nav('League')}
+              onWorkflows={() => nav('Focus')}
+            />
+            <WorkflowsMatrix
+              comp={windowComp}
+              manager={derivedManager}
+              quality={windowQuality}
+              selectedAgent={f.agent}
+              onSelectAgent={(v) => filter({ agent: v })}
+              full
+            />
+          </div>
         ) : focusView ? (
           <FocusDashboard
             doc={doc}
@@ -1860,6 +2119,12 @@ function App() {
           />
         ) : tab === 'Projects' ? (
           <Projects rows={base} full open={project} manager={derivedManager} />
+        ) : tab === 'Overview' ? (
+          <div className="overviewCanvas">
+            {studioPrefs.moduleOrder
+              .filter((id) => !studioPrefs.hiddenModules.includes(id))
+              .map((id) => overviewModules[id])}
+          </div>
         ) : (
           <div className="columns">
             <section className="box stream">
@@ -1964,6 +2229,8 @@ function App() {
               t={current}
               mark={mark}
               seen={doc.seen.includes(current.review)}
+              qualityStamp={qualityStamps[current.id || current.review] || ''}
+              onStamp={stampThreadQuality}
               showProject={() => {
                 if (current.day) {
                   changeDay(current.day)
@@ -1995,6 +2262,23 @@ function App() {
             <Rival data={leagueDisplay} row={dialog.row} player={doc.player} />
           )}
           {dialog.type === 'system' && <System doc={doc} stale={stale} refresh={refresh} />}
+          {dialog.type === 'studio' && (
+            <StudioCustomizer
+              prefs={studioPrefs}
+              onUpdate={(patch) => {
+                updateStudioPrefs(patch)
+                if (patch.defaultWindow) setWindowId(patch.defaultWindow)
+              }}
+              onReset={() => {
+                resetStudioPrefs()
+                setWindowId('workday')
+              }}
+              onEditMetrics={() => {
+                setDraftWeights({ ...selfWeights })
+                modal({ type: 'metrics' })
+              }}
+            />
+          )}
           {dialog.type === 'metrics' && (
             <SelfMetricsEditor
               weights={draftWeights}

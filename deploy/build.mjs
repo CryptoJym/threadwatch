@@ -75,9 +75,14 @@ const js = await build({
 })
 const sheet = Buffer.concat(
   await Promise.all(
-    ['web/threadwatch.css', 'web/league.css', 'web/history.css', 'web/manager.css', 'web/gamify.css'].map((p) =>
-      readFile(p),
-    ),
+    [
+      'web/threadwatch.css',
+      'web/league.css',
+      'web/history.css',
+      'web/manager.css',
+      'web/gamify.css',
+      'web/atelier.css',
+    ].map((p) => readFile(p)),
   ),
 )
 const script = js.outputFiles[0].contents

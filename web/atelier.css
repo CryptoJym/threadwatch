@@ -1,0 +1,1653 @@
+/* ==========================================================================
+   THREADWATCH PERSONAL ATELIER — Unique Per-Module Craft, 5 Themes,
+   8 WCAG-Safe Accent Overrides, 3 Frame Geometries & 2 Density Modes
+   ========================================================================== */
+
+/* 5th Architectural Theme: Copper Kiln */
+[data-skin='kiln'] {
+  --bg: #141010;
+  --bg-grid: rgba(255, 116, 66, 0.08);
+  --surface: #1e1716;
+  --surface-2: #28201e;
+  --surface-hover: #322724;
+  --ink: #f7efe6;
+  --muted: #b9a69b;
+  --line: #3b2d2a;
+  --line-strong: #59433e;
+  --sea: #ff7442;
+  --accent: #ff7442;
+  --accent-soft: rgba(255, 116, 66, 0.16);
+  --accent-ink: #170804;
+  --mint: #52d6a5;
+  --mint-soft: rgba(82, 214, 165, 0.15);
+  --mint-ink: #051a12;
+  --hazard: #ff5c47;
+  --hazard-soft: rgba(255, 92, 71, 0.16);
+  --hazard-ink: #180705;
+  --cobalt: #78b4ff;
+  --cobalt-soft: rgba(120, 180, 255, 0.16);
+  --gold-ink: #f5c35b;
+  --badge-streak: #ff7442;
+  --badge-podium: #f5c35b;
+  --badge-mint: #52d6a5;
+  --badge-cyan: #6bd6f2;
+  --badge-amber: #f5a94c;
+  --badge-cobalt: #78b4ff;
+  --badge-fire: #ff8e53;
+  --paper: #141010;
+  --hero-bg: #181211;
+  --hero-glow-1: rgba(255, 116, 66, 0.22);
+  --hero-glow-2: rgba(82, 214, 165, 0.14);
+  --hero-ink: #f7efe6;
+  --hero-muted: #bda99d;
+  --hero-line: rgba(247, 239, 230, 0.15);
+  --chart-stroke: #ff7442;
+  --chart-grid: #9e8478;
+  --badge-fill: #231b19;
+  --shadow-hard: #090606;
+}
+
+[data-skin='kiln'] {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--bg-grid) 0 1px,
+    transparent 1px 16px
+  );
+  background-size: auto;
+}
+
+/* Refine Kyoto Moss with brushed brass warmth */
+[data-skin='moss'] {
+  --sea: #d9b552;
+  --accent: #d9b552;
+  --accent-soft: rgba(217, 181, 82, 0.16);
+  --accent-ink: #120d04;
+  --chart-stroke: #d9b552;
+}
+
+/* Custom Accent Overrides — WCAG AA Safe on Dark Skins */
+[data-accent='gold'] { --accent: #f5b32e; --sea: #f5b32e; --accent-soft: rgba(245, 179, 46, 0.16); --accent-ink: #140f04; --chart-stroke: #f5b32e; }
+[data-accent='mint'] { --accent: #34e5a4; --sea: #34e5a4; --accent-soft: rgba(52, 229, 164, 0.16); --accent-ink: #051b12; --chart-stroke: #34e5a4; }
+[data-accent='vermilion'] { --accent: #ff5e3a; --sea: #ff5e3a; --accent-soft: rgba(255, 94, 58, 0.16); --accent-ink: #180704; --chart-stroke: #ff5e3a; }
+[data-accent='cyan'] { --accent: #4ce0ff; --sea: #4ce0ff; --accent-soft: rgba(76, 224, 255, 0.16); --accent-ink: #051524; --chart-stroke: #4ce0ff; }
+[data-accent='copper'] { --accent: #ff7b47; --sea: #ff7b47; --accent-soft: rgba(255, 123, 71, 0.16); --accent-ink: #170804; --chart-stroke: #ff7b47; }
+[data-accent='cobalt'] { --accent: #6ea8ff; --sea: #6ea8ff; --accent-soft: rgba(110, 168, 255, 0.16); --accent-ink: #071326; --chart-stroke: #6ea8ff; }
+[data-accent='amber'] { --accent: #f0c030; --sea: #f0c030; --accent-soft: rgba(240, 192, 48, 0.16); --accent-ink: #141003; --chart-stroke: #f0c030; }
+
+/* Custom Accent Overrides — High-Contrast Risograph Print Inks for Light Skin */
+[data-skin='riso'][data-accent='gold'] { --accent: #8a5200; --sea: #8a5200; --accent-soft: rgba(138, 82, 0, 0.13); --accent-ink: #fffaf2; --chart-stroke: #f5b32e; }
+[data-skin='riso'][data-accent='mint'] { --accent: #0a6b49; --sea: #0a6b49; --accent-soft: rgba(10, 107, 73, 0.13); --accent-ink: #fffaf2; --chart-stroke: #34e5a4; }
+[data-skin='riso'][data-accent='vermilion'] { --accent: #c43018; --sea: #c43018; --accent-soft: rgba(196, 48, 24, 0.13); --accent-ink: #fffaf2; --chart-stroke: #ff7b52; }
+[data-skin='riso'][data-accent='cyan'] { --accent: #0d5c7a; --sea: #0d5c7a; --accent-soft: rgba(13, 92, 122, 0.13); --accent-ink: #fffaf2; --chart-stroke: #4ce0ff; }
+[data-skin='riso'][data-accent='copper'] { --accent: #a63d14; --sea: #a63d14; --accent-soft: rgba(166, 61, 20, 0.13); --accent-ink: #fffaf2; --chart-stroke: #ff7b47; }
+[data-skin='riso'][data-accent='cobalt'] { --accent: #1d4ed8; --sea: #1d4ed8; --accent-soft: rgba(29, 78, 216, 0.12); --accent-ink: #fffaf2; --chart-stroke: #6ea8ff; }
+[data-skin='riso'][data-accent='amber'] { --accent: #825600; --sea: #825600; --accent-soft: rgba(130, 86, 0, 0.13); --accent-ink: #fffaf2; --chart-stroke: #f0c030; }
+
+/* Frame Craft Geometries */
+[data-frame='crisp'] {
+  --radius: 5px;
+  --radius-sm: 4px;
+}
+
+[data-frame='sculpted'] {
+  --radius: 20px;
+  --radius-sm: 12px;
+}
+
+[data-frame='chamfer'] .chronoHero,
+[data-frame='chamfer'] .workflowCard,
+[data-frame='chamfer'] .podiumPillar,
+[data-frame='chamfer'] .focusHero {
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+/* Density Modes */
+[data-density='cockpit'] .overviewCanvas {
+  gap: 14px;
+}
+[data-density='cockpit'] .chronoHero {
+  padding: 18px 20px;
+}
+[data-density='cockpit'] .workflowCard {
+  padding: 12px 13px;
+}
+[data-density='cockpit'] .thread {
+  padding: 11px 18px;
+}
+
+/* Widen container gracefully for 7 nav tabs + Atelier trigger (0px overflow) */
+.wrap {
+  width: min(1280px, 94%);
+}
+
+.nav {
+  gap: 14px;
+}
+
+nav {
+  gap: 14px;
+}
+
+nav button {
+  font-size: 13px;
+}
+
+.studioBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+}
+
+.studioBtn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.overviewCanvas {
+  display: grid;
+  gap: 22px;
+}
+
+.workflowsPage {
+  display: grid;
+  gap: 22px;
+}
+
+.windowMiniTag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+/* ==========================================================================
+   Rolling Period Selector Ribbon (Workday | 24h | 3d | 7d | 30d)
+   ========================================================================== */
+.periodBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+
+.periodPills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 0 var(--shadow-hard);
+}
+
+.periodBtn {
+  padding: 7px 13px;
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.periodBtn:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+.periodBtn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.periodShort {
+  display: none;
+}
+
+.periodMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.compareChip {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.resetChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+
+/* ==========================================================================
+   Signature Piece #1: Chrono-Horizon Hero & 24h Horological Watch Dial
+   ========================================================================== */
+.chronoHero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(290px, 340px);
+  gap: 24px;
+  padding: 24px 26px;
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 7px 0 var(--shadow-hard);
+}
+
+.chronoHero:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 84% 42%, var(--hero-glow-1), transparent 44%),
+    radial-gradient(ellipse at 14% 108%, var(--hero-glow-2), transparent 52%);
+}
+
+.chronoHeroLeft {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+}
+
+.chronoKpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.chronoKpi {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid var(--hero-line);
+  border-radius: 9px;
+  padding: 12px 13px;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.chronoKpiHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hero-muted);
+}
+
+.chronoKpiHead svg {
+  color: var(--chart-stroke);
+  flex: none;
+}
+
+.chronoKpiVal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chronoKpiVal strong {
+  font-family: var(--font-display);
+  font-size: 31px;
+  line-height: 1;
+  color: var(--hero-ink);
+}
+
+.deltaPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.deltaPill.good {
+  background: rgba(52, 229, 164, 0.18);
+  color: #56f0b6;
+  border: 1px solid rgba(52, 229, 164, 0.5);
+}
+
+.deltaPill.bad {
+  background: rgba(255, 91, 55, 0.2);
+  color: #ff8c72;
+  border: 1px solid rgba(255, 91, 55, 0.5);
+}
+
+.deltaPill.flat {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--hero-muted);
+  border: 1px solid var(--hero-line);
+}
+
+/* Light-skin readable delta pills outside dark hero */
+[data-skin='riso'] .compBench .deltaPill.good,
+[data-skin='riso'] .workflowsSection .deltaPill.good {
+  background: rgba(10, 107, 73, 0.14);
+  color: #0a6b49;
+  border-color: #0a6b49;
+}
+
+[data-skin='riso'] .compBench .deltaPill.bad,
+[data-skin='riso'] .workflowsSection .deltaPill.bad {
+  background: rgba(196, 48, 24, 0.14);
+  color: #b52a14;
+  border-color: #b52a14;
+}
+
+[data-skin='riso'] .compBench .deltaPill.flat,
+[data-skin='riso'] .workflowsSection .deltaPill.flat {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--line-strong);
+}
+
+/* Dual-Layer Comparative Wave */
+.compWave {
+  display: grid;
+  gap: 6px;
+}
+
+.compWaveLegend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--hero-muted);
+}
+
+.compWaveLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.waveKeyCur i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--chart-stroke);
+}
+
+.waveKeyPrev i {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--hero-muted);
+  border-radius: 0;
+  background: transparent;
+}
+
+.compPlot {
+  height: 112px;
+  position: relative;
+}
+
+/* Right Wing: 24-Hour Horological Chrono-Dial */
+.chronoHeroRight {
+  border-left: 1px solid var(--hero-line);
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chronoDialWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.chronoDialSvg {
+  width: 196px;
+  height: 196px;
+}
+
+.dialOuterRing {
+  fill: rgba(255, 255, 255, 0.02);
+  stroke: var(--hero-line);
+  stroke-width: 1.25;
+}
+
+.dialInnerRing {
+  fill: none;
+  stroke: var(--hero-line);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.dialCoreBg {
+  fill: var(--hero-bg);
+  stroke: var(--hero-line);
+  stroke-width: 1.2;
+}
+
+.dialPrevBar {
+  stroke: var(--hero-muted);
+  opacity: 0.48;
+}
+
+.dialCurBar {
+  stroke: rgba(255, 255, 255, 0.16);
+  transition: stroke 0.18s ease, stroke-width 0.18s ease;
+}
+
+.dialCurBar.lit {
+  stroke: var(--chart-stroke);
+}
+
+.dialCurBar.now {
+  stroke: #34e5a4;
+}
+
+.dialCurBar.hov {
+  stroke: #ffffff;
+}
+
+.dialNumeral {
+  fill: var(--hero-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.dialNeedle {
+  stroke: #34e5a4;
+  opacity: 0.7;
+}
+
+.dialNeedleTip {
+  fill: #34e5a4;
+}
+
+.chronoCenterReadout {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 82px;
+  height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.chronoSub {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--chart-stroke);
+  font-weight: 700;
+}
+
+.chronoCenterReadout strong {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.05;
+  color: var(--hero-ink);
+}
+
+.chronoCenterReadout small {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.2;
+  color: var(--hero-muted);
+}
+
+.chronoLegend {
+  display: flex;
+  gap: 14px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--hero-muted);
+}
+
+.chronoLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legCur {
+  background: var(--chart-stroke);
+}
+
+.legPrev {
+  background: var(--hero-muted);
+  opacity: 0.6;
+}
+
+.chronoPilotFoot {
+  width: 100%;
+  border-top: 1px solid var(--hero-line);
+  padding-top: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.chronoPilotRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  width: 100%;
+}
+
+.chronoMiniPortrait {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1.5px solid var(--chart-stroke);
+}
+
+.chronoPilotMeta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.chronoPilotMeta b {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--hero-ink);
+}
+
+.chronoPilotMeta small {
+  font-size: 10.5px;
+  color: var(--hero-muted);
+}
+
+.chronoPilotBar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hero-line);
+  overflow: hidden;
+  margin-top: 3px;
+}
+
+.chronoPilotBar i {
+  display: block;
+  height: 100%;
+  border-radius: 0;
+  width: auto;
+  background: linear-gradient(90deg, var(--chart-stroke), #34e5a4);
+}
+
+.chronoPilotBtns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chronoPilotBtns button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--hero-ink);
+}
+
+.chronoPilotBtns button:hover {
+  color: var(--chart-stroke);
+}
+
+/* ==========================================================================
+   Signature Piece #2: Open-Split Comparative Bench (Self vs Prior & Peers)
+   ========================================================================== */
+.compBench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  border-top: 2px solid var(--accent);
+  border-bottom: 1.5px solid var(--line-strong);
+  background: linear-gradient(180deg, var(--surface) 0%, transparent 100%);
+  padding: 20px 0 18px;
+}
+
+.benchWing {
+  padding: 0 22px 0 4px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+.benchWing.peerWing {
+  padding: 0 4px 0 24px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.benchEyebrow {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.benchHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.benchHead h2 {
+  font-size: 18px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.benchHead h2 small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.benchRows {
+  display: grid;
+  gap: 12px;
+}
+
+.benchRow {
+  display: grid;
+  gap: 5px;
+}
+
+.benchRowTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+}
+
+.benchRowNums {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.benchDualBar {
+  display: grid;
+  gap: 3px;
+}
+
+.benchDualBar span {
+  display: block;
+  height: 5px;
+  border-radius: 2px;
+  transition: width 0.35s ease;
+}
+
+.benchDualBar .bCur {
+  background: var(--accent);
+}
+
+.benchDualBar .bPrev {
+  background: var(--line-strong);
+  height: 3px;
+}
+
+.peerBenchBody {
+  display: grid;
+  gap: 13px;
+}
+
+.peerScoreBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  flex-wrap: wrap;
+}
+
+.peerScoreBanner strong {
+  font-family: var(--font-display);
+  font-size: 32px;
+  line-height: 1;
+  color: var(--accent);
+  margin-right: 4px;
+}
+
+.peerScoreBanner small {
+  display: block;
+  font-size: 11px;
+}
+
+.peerGapBox {
+  text-align: right;
+}
+
+.peerGapBox b {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--mint);
+}
+
+.peerMetricRow {
+  display: grid;
+  gap: 6px;
+}
+
+.peerTrack {
+  position: relative;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.peerFill {
+  display: block;
+  height: 100%;
+  width: auto;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--mint));
+}
+
+.peerPin {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 12px;
+  border-radius: 1px;
+  transform: translateX(-50%);
+}
+
+.peerPin.med {
+  background: var(--cobalt);
+}
+
+.peerPin.top {
+  background: var(--hazard);
+}
+
+/* ==========================================================================
+   Signature Piece #3: My Workflows Efficiency Matrix
+   ========================================================================== */
+.workflowsSection {
+  display: grid;
+  gap: 14px;
+}
+
+.sectionMast {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionMast h2 {
+  font-size: 19px;
+}
+
+.workflowGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 14px;
+}
+
+.workflowCard {
+  position: relative;
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  border-top: 4px solid var(--wf-color, var(--accent));
+  border-radius: var(--radius);
+  box-shadow: 0 4px 0 var(--shadow-hard);
+  padding: 15px 16px 13px;
+  display: grid;
+  gap: 12px;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+
+.workflowCard:hover {
+  transform: translateY(-2px);
+  border-color: var(--wf-color, var(--accent));
+  background: var(--surface-hover);
+}
+
+.workflowCard.active {
+  box-shadow: 0 0 0 2px var(--wf-color, var(--accent)), 0 4px 0 var(--shadow-hard);
+}
+
+.wfCardTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wfBadge {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--wf-color, var(--accent));
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.wfBadge img {
+  width: 78%;
+}
+
+.wfTitleBlock {
+  flex: 1;
+  min-width: 0;
+}
+
+.wfTitleBlock b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.wfGradeChip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+/* ==========================================================================
+   Work Quality Observatory & 1-Tap Craft/Solid/Rework Stamps
+   ========================================================================== */
+.qualityDeck {
+  background: var(--surface);
+  border: 2px solid var(--line-strong);
+  border-left: 5px solid var(--mint);
+  border-radius: var(--radius);
+  box-shadow: 0 5px 0 var(--shadow-hard);
+  padding: 20px 22px;
+  display: grid;
+  gap: 18px;
+}
+
+.qualityLead {
+  display: grid;
+  grid-template-columns: minmax(240px, 310px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+}
+
+.qualityHeroRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.qualityGradeBadge {
+  width: 64px;
+  height: 64px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--hero-bg);
+  color: var(--chart-stroke);
+  border: 2px solid var(--accent);
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  flex: none;
+  box-shadow: 0 3px 0 var(--shadow-hard);
+}
+
+.qualityScoreLine {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.qualityScoreLine strong {
+  font-family: var(--font-display);
+  font-size: 36px;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.qualityBasis {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+
+.qualityPillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.qPillar {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.qPillarTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.qPillarTop em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.qPillarTop strong {
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.qPillarTrack {
+  height: 7px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.qPillarTrack span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.35s ease;
+}
+
+.qPillarTrack span.good {
+  background: var(--mint);
+}
+
+.qPillarTrack span.mid {
+  background: var(--accent);
+}
+
+.qPillarTrack span.low {
+  background: var(--hazard);
+}
+
+.qPillar small {
+  font-size: 11px;
+}
+
+.qualityLower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.qSubHead {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.qRateList {
+  display: grid;
+  gap: 8px;
+}
+
+.qRateRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+
+.qRateTitle {
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 1px;
+}
+
+.qRateTitle b,
+.qRateTitle small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qRateTitle b {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.qRateTitle:hover b {
+  color: var(--accent);
+}
+
+.stampBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.stampBtn {
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.stampBar.compact .stampBtn {
+  padding: 4px 7px;
+  font-size: 10.5px;
+}
+
+.stampBtn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.stampBtn.stamp-craft.active {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: var(--mint-ink);
+}
+
+.stampBtn.stamp-solid.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.stampBtn.stamp-rework.active {
+  background: var(--hazard);
+  border-color: var(--hazard);
+  color: var(--hazard-ink);
+}
+
+.qDiagList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.qDiagList li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.qDiagList li i {
+  margin-top: 6px;
+  flex: none;
+}
+
+.qDiagList li.diag-good i {
+  background: var(--mint);
+}
+
+.qDiagList li.diag-warn i {
+  background: var(--hazard);
+}
+
+.qDiagList li.diag-info i {
+  background: var(--accent);
+}
+
+.detailQualityRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 650;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 980px) {
+  .qualityLead,
+  .qualityLower {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 710px) {
+  .qualityDeck {
+    padding: 16px 14px;
+  }
+  .qualityPillars {
+    grid-template-columns: 1fr;
+  }
+  .qRateRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.wfTitleBlock small {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.wfSparkBars {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-items: end;
+  gap: 4px;
+  height: 32px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.wfSparkBars span {
+  display: block;
+  border-radius: 2px;
+  background: var(--line-strong);
+  opacity: 0.45;
+}
+
+.wfSparkBars span.lit {
+  background: var(--wf-color, var(--accent));
+  opacity: 0.95;
+}
+
+.wfMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wfMetrics small {
+  display: block;
+  font-size: 10px;
+}
+
+.wfMetrics b {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.wfMetrics .warnTxt {
+  color: var(--hazard);
+}
+
+.wfYieldRail {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.wfYieldRail span {
+  display: block;
+  height: 100%;
+  background: var(--wf-color, var(--accent));
+}
+
+/* Workstream Target vs Actual Drift */
+.workstreamAlignment {
+  margin-top: 6px;
+}
+
+.driftList {
+  padding: 4px 22px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.driftRow {
+  display: grid;
+  gap: 6px;
+}
+
+.driftHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.driftHead > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.driftNums {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.driftTrack {
+  position: relative;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.driftFill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--mint));
+}
+
+.driftMarker {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 16px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+/* Upgraded Hexagonal SVG Badge Artwork Layout */
+.hexBadgeWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.hexMicroStat {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+/* ==========================================================================
+   Signature Piece #6: Atelier Studio Customizer Modal
+   ========================================================================== */
+dialog:has(.studioDrawer) {
+  max-width: min(650px, 94vw);
+}
+
+.studioDrawer {
+  display: grid;
+  gap: 16px;
+}
+
+.studioDrawer h2 {
+  margin: 4px 0 2px;
+}
+
+.studioDrawer > p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.studioSection {
+  display: grid;
+  gap: 8px;
+}
+
+.studioLabel {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.themeCardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 9px;
+}
+
+.themeCard {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 10px 11px;
+  text-align: left;
+  display: grid;
+  gap: 5px;
+}
+
+.themeCard:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.themeCard.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.themeSwatchStrip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 14px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.themeCard b {
+  font-family: var(--font-display);
+  font-size: 13px;
+}
+
+.themeCard small {
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
+.accentRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.accentDotBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.accentDotBtn i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.accentDotBtn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.studioSplit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.segChoice {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.segChoice button {
+  flex: 1;
+  padding: 7px 6px;
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.segChoice button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.goalSliders {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.moduleOrderList {
+  display: grid;
+  gap: 6px;
+}
+
+.moduleOrderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.moduleOrderRow.isHidden {
+  opacity: 0.5;
+}
+
+.moduleOrderBtns {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.moduleOrderBtns button {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+
+.moduleOrderBtns button:not(:disabled):hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ==========================================================================
+   Responsive Zero-Overflow Guarantees (Tablet & Phone 390px)
+   ========================================================================== */
+@media (max-width: 1220px) {
+  .studioBtn span,
+  .both {
+    display: none;
+  }
+  .studioBtn {
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .chronoHero {
+    grid-template-columns: 1fr;
+  }
+  .chronoHeroRight {
+    border-left: 0;
+    border-top: 1px solid var(--hero-line);
+    padding-left: 0;
+    padding-top: 18px;
+  }
+  .compBench {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .benchWing,
+  .benchWing.peerWing {
+    padding: 0;
+    border-left: 0;
+  }
+  .benchWing.peerWing {
+    border-top: 1px solid var(--line-strong);
+    padding-top: 18px;
+  }
+}
+
+@media (max-width: 710px) {
+  .periodBar {
+    gap: 8px;
+  }
+  .periodPills {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .periodBtn {
+    flex: 1;
+    padding: 7px 4px;
+    font-size: 11.5px;
+    text-align: center;
+  }
+  .periodFull {
+    display: none;
+  }
+  .periodShort {
+    display: inline;
+  }
+  .chronoHero {
+    padding: 16px 15px;
+    gap: 16px;
+  }
+  .chronoKpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .chronoKpiVal strong {
+    font-size: 24px;
+  }
+  .compPlot {
+    height: 82px;
+  }
+  .chronoDialSvg {
+    width: 176px;
+    height: 176px;
+  }
+  .chronoCenterReadout {
+    top: 44px;
+  }
+  .studioSplit {
+    grid-template-columns: 1fr;
+  }
+  .workflowGrid {
+    grid-template-columns: 1fr;
+  }
+}

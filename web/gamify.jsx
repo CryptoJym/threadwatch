@@ -85,8 +85,9 @@ export function Portrait({ stage, className = '', picture, player }) {
 export const CABINET_SKINS = [
   { id: 'pitwall', label: 'Pit-Wall', swatch: ['#171c22', '#f5a623', '#34e5a4'] },
   { id: 'blueprint', label: 'Blueprint', swatch: ['#0d192b', '#4ce0ff', '#ff7847'] },
-  { id: 'riso', label: 'Riso Ink', swatch: ['#f4ede0', '#e63e26', '#1f4ce0'] },
-  { id: 'moss', label: 'Moss CRT', swatch: ['#0d1714', '#a8ff60', '#f2b94b'] },
+  { id: 'riso', label: 'Riso Ink', swatch: ['#f4ede0', '#c43018', '#0a6b49'] },
+  { id: 'moss', label: 'Moss CRT', swatch: ['#0d1714', '#d9b552', '#4ae6a8'] },
+  { id: 'kiln', label: 'Copper Kiln', swatch: ['#141010', '#ff7442', '#52d6a5'] },
 ]
 
 function readStoredSkin() {
@@ -561,40 +562,119 @@ export function RaceTrackSimulator({ data, scope, stage, player, inspect, onSimR
   )
 }
 
-/** Custom SVG hexagonal enamel pin for Collectible Builder Badges. */
-function HexBadgeSvg({ accent, unlocked, glyph }) {
-  return (
-    <svg className={'hexBadgeSvg' + (unlocked ? ' unlocked' : ' locked')} viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
-      <polygon
-        points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5"
-        fill={unlocked ? 'var(--badge-fill)' : 'transparent'}
-        stroke={unlocked ? accent : 'var(--line-strong)'}
-        strokeWidth={unlocked ? '2.8' : '1.6'}
-        strokeDasharray={unlocked ? '' : '4 3'}
+/** Custom SVG hexagonal enamel pin with unique geometric artwork per achievement. */
+function HexBadgeSvg({ id, accent, unlocked, glyph }) {
+  const stroke = unlocked ? accent : 'var(--muted)'
+  const art = {
+    streak: (
+      <path
+        d="M32 16c4 6 9 9 9 16a9 9 0 0 1-18 0c0-4 2-7 4-10 0 3 2 5 4 5-1-4 0-8 1-11Z"
+        fill={unlocked ? accent : 'none'}
+        fillOpacity={unlocked ? 0.25 : 0}
+        stroke={stroke}
+        strokeWidth="2.1"
+        strokeLinejoin="round"
       />
-      {unlocked && (
+    ),
+    podium: (
+      <path
+        d="M21 36l2.5-12 8.5 5.5 8.5-5.5L43 36H21Zm2 4h18"
+        fill={unlocked ? accent : 'none'}
+        fillOpacity={unlocked ? 0.25 : 0}
+        stroke={stroke}
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    ),
+    closer: (
+      <g stroke={stroke} strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="24" cy="21" r="3.2" />
+        <circle cx="40" cy="21" r="3.2" />
+        <circle cx="24" cy="39" r="3.2" />
+        <path d="M24 24.5V35.5M40 24.5c0 6-5 8-12.5 8H24" />
+      </g>
+    ),
+    sniper: (
+      <g stroke={stroke} strokeWidth="2.1" fill="none" strokeLinecap="round">
+        <circle cx="32" cy="30" r="9.5" />
+        <circle cx="32" cy="30" r="3.5" fill={unlocked ? accent : 'none'} />
+        <path d="M32 16v4M32 40v4M18 30h4M42 30h4" />
+      </g>
+    ),
+    forger: (
+      <polygon
+        points="32,17 43,28 32,42 21,28"
+        fill={unlocked ? accent : 'none'}
+        fillOpacity={unlocked ? 0.24 : 0}
+        stroke={stroke}
+        strokeWidth="2.1"
+        strokeLinejoin="miter"
+      />
+    ),
+    zero: (
+      <g stroke={stroke} strokeWidth="2.1" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M32 17l11 4.5v8.5c0 6.5-4.8 11.2-11 13.5-6.2-2.3-11-7-11-13.5v-8.5L32 17Z" />
+        <path d="M27 30.5l3.5 3.5 7-7" />
+      </g>
+    ),
+    rig: (
+      <g stroke={stroke} strokeWidth="2.1" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="19" y="20" width="12" height="9" rx="1.5" />
+        <rect x="33" y="31" width="12" height="9" rx="1.5" />
+        <path d="M31 24.5h6v6.5M25 29v6.5h8" />
+      </g>
+    ),
+    overdrive: (
+      <polygon
+        points="34,16 22,32 31,32 29,44 42,27 33,27"
+        fill={unlocked ? accent : 'none'}
+        fillOpacity={unlocked ? 0.28 : 0}
+        stroke={stroke}
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+    ),
+  }
+
+  return (
+    <div className="hexBadgeWrap">
+      <svg className={'hexBadgeSvg' + (unlocked ? ' unlocked' : ' locked')} viewBox="0 0 64 64" width="58" height="58" aria-hidden="true">
         <polygon
-          points="32,9 51,20 51,44 32,55 13,44 13,20"
-          fill={accent}
-          fillOpacity="0.16"
-          stroke={accent}
-          strokeOpacity="0.55"
-          strokeWidth="1.2"
+          points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5"
+          fill={unlocked ? 'var(--badge-fill)' : 'transparent'}
+          stroke={unlocked ? accent : 'var(--line-strong)'}
+          strokeWidth={unlocked ? '2.6' : '1.5'}
+          strokeDasharray={unlocked ? '' : '4 3'}
         />
-      )}
-      <text
-        x="32"
-        y="37"
-        textAnchor="middle"
-        fill={unlocked ? accent : 'var(--muted)'}
-        fontFamily="Chakra, sans-serif"
-        fontWeight="700"
-        fontSize="16"
-        letterSpacing="0.5"
-      >
+        {unlocked && (
+          <polygon
+            points="32,9 51,20 51,44 32,55 13,44 13,20"
+            fill={accent}
+            fillOpacity="0.11"
+            stroke={accent}
+            strokeOpacity="0.48"
+            strokeWidth="1.1"
+          />
+        )}
+        {art[id] || (
+          <text
+            x="32"
+            y="37"
+            textAnchor="middle"
+            fill={stroke}
+            fontFamily="Chakra, sans-serif"
+            fontWeight="700"
+            fontSize="15"
+          >
+            {glyph}
+          </text>
+        )}
+      </svg>
+      <span className="hexMicroStat" style={{ color: unlocked ? accent : 'var(--muted)' }}>
         {glyph}
-      </text>
-    </svg>
+      </span>
+    </div>
   )
 }
 
@@ -732,7 +812,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
             aria-pressed={selectedId === b.id}
             onClick={() => setSelectedId(selectedId === b.id ? '' : b.id)}
           >
-            <HexBadgeSvg accent={b.accent} unlocked={b.unlocked} glyph={b.glyph} />
+            <HexBadgeSvg id={b.id} accent={b.accent} unlocked={b.unlocked} glyph={b.glyph} />
             <b>{b.name}</b>
             <small>{b.unlocked ? 'UNLOCKED' : `${b.progress}/${b.target}`}</small>
           </button>
@@ -755,11 +835,23 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
 }
 
 /** Daily Quest Deck & Momentum Multiplier Strip on Overview. */
-export function DailyQuestDeck({ doc, rows, queue, manager, leagueData, onNav, onOpenFirstReview }) {
+export function DailyQuestDeck({
+  doc,
+  rows,
+  queue,
+  manager,
+  leagueData,
+  goals,
+  onNav,
+  onOpenFirstReview,
+}) {
   const safeQueue = Array.isArray(queue) ? queue : []
   const seenCount = Array.isArray(doc?.seen) ? doc.seen.length : 0
   const s = totals(Array.isArray(rows) ? rows : [])
   const streak = doc?.player?.streak || 0
+  const hlGoal = Math.max(30, Number(goals?.highLeverageGoal || 70))
+  const impGoal = Math.max(1, Number(goals?.improvementsGoal || 2))
+  const xpGoal = Math.max(20, Number(goals?.dailyXpGoal || 100))
   const highLev = Math.round(
     100 *
       (manager?.buckets || [])
@@ -772,39 +864,34 @@ export function DailyQuestDeck({ doc, rows, queue, manager, leagueData, onNav, o
   // Momentum Multiplier from real verified signals: 1.0x base + streak + done tasks + focus
   const multiplier = Math.min(
     2.5,
-    1 + Math.min(0.5, streak * 0.08) + Math.min(0.6, s.done * 0.12) + (highLev >= 70 ? 0.4 : 0),
+    1 + Math.min(0.5, streak * 0.08) + Math.min(0.6, s.done * 0.12) + (highLev >= hlGoal ? 0.4 : 0),
   )
   const throttleSegments = 10
   const litSegments = Math.max(1, Math.round(((multiplier - 1) / 1.5) * throttleSegments))
 
   const quests = [
     {
-      id: 'review',
-      title: safeQueue.length
-        ? `Clear ${safeQueue.length} review ${safeQueue.length === 1 ? 'item' : 'items'}`
-        : 'Review queue cleared',
-      done: safeQueue.length === 0,
-      pct:
-        safeQueue.length === 0
-          ? 100
-          : Math.max(15, Math.round((seenCount / Math.max(1, seenCount + safeQueue.length)) * 100)),
-      meta: safeQueue.length === 0 ? 'All caught up' : 'Tap to inspect',
-      action: () => (safeQueue.length && onOpenFirstReview ? onOpenFirstReview(safeQueue[0]) : onNav?.('Review')),
+      id: 'xp',
+      title: s.xp >= xpGoal ? `Daily ${xpGoal} XP target cleared` : `Hit ${xpGoal} XP daily target`,
+      done: s.xp >= xpGoal,
+      pct: Math.min(100, Math.round((s.xp / xpGoal) * 100)),
+      meta: `${format(s.xp)} / ${format(xpGoal)} XP`,
+      action: () => (safeQueue.length && onOpenFirstReview ? onOpenFirstReview(safeQueue[0]) : onNav?.('Workflows')),
     },
     {
       id: 'focus',
-      title: 'Lock 70%+ high-leverage focus',
-      done: highLev >= 70,
-      pct: Math.min(100, Math.round((highLev / 70) * 100)),
-      meta: `${highLev}% / 70%`,
+      title: `Lock ${hlGoal}%+ high-leverage focus`,
+      done: highLev >= hlGoal,
+      pct: Math.min(100, Math.round((highLev / hlGoal) * 100)),
+      meta: `${highLev}% / ${hlGoal}%`,
       action: () => onNav?.('Focus'),
     },
     {
       id: 'improvements',
-      title: 'Ship 2 verified improvements',
-      done: impCount >= 2,
-      pct: Math.min(100, Math.round((impCount / 2) * 100)),
-      meta: `${impCount} / 2 logged`,
+      title: `Ship ${impGoal} verified ${impGoal === 1 ? 'improvement' : 'improvements'}`,
+      done: impCount >= impGoal,
+      pct: Math.min(100, Math.round((impCount / impGoal) * 100)),
+      meta: `${impCount} / ${impGoal} logged`,
       action: () => onNav?.('Focus'),
     },
     {
