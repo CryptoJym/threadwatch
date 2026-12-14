@@ -1,0 +1,25 @@
+{
+  "github_login": "your-github-handle",
+  "display_name": "Your Name",
+  "avatar_url": "",
+  "timezone": "UTC",
+  "host_label": "Workstation",
+  "hub_host": "",
+  "publish_endpoint": "https://threadwatch-sync.your-subdomain.workers.dev/publish",
+  "companies": [
+    "Acme",
+    "Personal"
+  ],
+  "classifier_model": "gemini-4-neon",
+  "classifier_effort": "xhigh",
+  "league_projects": [
+    "openai/codex",
+    "google-gemini/gemini-cli",
+    "anomalyco/opencode",
+    "cline/cline",
+    "QwenLM/qwen-code",
+    "zed-industries/zed",
+    "Kilo-Org/kilocode"
+  ],
+  "release_sites": []
+}

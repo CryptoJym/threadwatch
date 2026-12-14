@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "threadwatch-sync",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "main": "sync.mjs",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "d1_databases": [
+    {
+      "binding": "THREADS",
+      "database_name": "threadwatch",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+"""Local SQLite event ledger. Dates and review cutoffs follow the configured IANA timezone."""
+
+from contextlib import closing
+from datetime import datetime, timedelta
+import json
+import os
+import sqlite3
+import time
+from pathlib import Path
+
+import config
+from sources import key
+
+TZ = config.tz()
+ROOT = Path(os.environ.get("THREADWATCH_HOME", Path.home() / ".local/share/threadwatch"))
+
+
+def now():
+    return int(time.time())
+
+
+def date(ts=None):
+    return datetime.fromtimestamp(ts if ts is not None else now(), TZ).date().isoformat()
+
+
+def start(day):
+    return int(datetime.fromisoformat(day).replace(tzinfo=TZ).timestamp())
+
+
+def prior(days):
+    return (datetime.now(TZ).date() - timedelta(days=days)).isoformat()
+
+
+def dump(v):
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+
+
+def connect():
+    db = sqlite3.connect(ROOT / "local.sqlite", timeout=30)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def init():
+    ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with closing(connect()) as db:
+        db.executescript("""
+        pragma journal_mode=wal;
+        create table if not exists sources(host primary key, ts int, health);
+        create table if not exists topics(uid primary key, agent, title, link, active int);
+        create table if not exists events(seq integer primary key, id text unique, uid, host, ts int, day, role, body);
+        create index if not exists per_thread on events(uid,day,ts);
+        create index if not exists per_day on events(day,uid);
+        create table if not exists jobs(uid,day,version int,urgent int,due int,attempts int default 0,primary key(uid,day));
+        create table if not exists plans(uid,day,through int,at int,plan,primary key(uid,day));
+        create table if not exists receipts(at int, model, effort, count int, secs real, error);
+        create table if not exists published(day primary key, hash, at int);
+        """)
+
+
+def accept(packet, host):
+    touched = {}
+    with closing(connect()) as db, db:
+        db.execute(
+            "insert into sources values(?,?,?) on conflict(host) do update set ts=max(ts,excluded.ts),health=excluded.health",
+            (host, packet["at"], dump(packet["health"])),
+        )
+        for e in packet["events"]:
+            uid, ts, role = e["uid"], e["ts"], e["role"]
+            day = date(ts)
+            eid = e["id"]
+            # Preserve existing event IDs; disambiguate reused Antigravity step indices.
+            if e["agent"] == "Antigravity" and db.execute(
+                "select 1 from events where id=? and ts<>?", (eid, ts)
+            ).fetchone():
+                eid = key(eid, ts)
+            r = db.execute(
+                "insert or ignore into events(id,uid,host,ts,day,role,body) values(?,?,?,?,?,?,?)",
+                (eid, uid, host, ts, day, role, e["body"]),
+            )
+            if not r.rowcount:
+                continue
+            db.execute(
+                """insert into topics values(?,?,?,?,?) on conflict(uid) do update set
+              active=max(active,excluded.active), title=coalesce(nullif(excluded.title,''),title)""",
+                (uid, e["agent"], e["title"], e["link"], ts),
+            )
+            touched.setdefault((uid, day), []).append((r.lastrowid, role, ts))
+        for uid, ts in packet["pulses"].items():
+            db.execute("update topics set active=max(active,?) where uid=?", (min(ts, now()), uid))
+        for (uid, day), changes in touched.items():
+            last = db.execute(
+                "select max(ts) from events where uid=? and role='ask' and day<=?", (uid, day)
+            ).fetchone()[0]
+            if last is None:
+                continue
+            newest = max(changes, key=lambda r: r[2])
+            urgent = any(e[1] in ("ask", "reply", "blocked") for e in changes)
+            # Each message advances the durable queue. Bundle bursts of progress in one review.
+            due = now() + 2
+            if not urgent:
+                checked = db.execute(
+                    "select at from plans where uid=? and day=?", (uid, day)
+                ).fetchone()
+                if checked:
+                    due = max(due, checked[0] + 300)
+            priority = 3 if urgent and newest[2] > now() - 180 else (2 if day == date() else 1)
+            db.execute(
+                """insert into jobs(uid,day,version,urgent,due) values(?,?,?,?,?)
+                on conflict(uid,day) do update set version=excluded.version, urgent=max(urgent,excluded.urgent),
+                due=min(due,excluded.due)""",
+                (uid, day, max(r[0] for r in changes), priority, due),
+            )
+    return len(touched)
+
+
+def ready(db, limit=5, history=False):
+    return db.execute(
+        """select j.*,t.title,t.agent from jobs j join topics t using(uid)
+        where due<=? and (j.day<?)=? order by urgent desc,day desc,attempts,due,version desc limit ?""",
+        (now(), date(), int(history), limit),
+    ).fetchall()
+
+
+def save(db, job, plan):
+    finished = now()
+    db.execute(
+        """insert into plans values(?,?,?,?,?) on conflict(uid,day) do update set
+        through=excluded.through,at=excluded.at,plan=excluded.plan where excluded.through>=through""",
+        (job["uid"], job["day"], job["version"], finished, dump(plan)),
+    )
+    db.execute(
+        "delete from jobs where uid=? and day=? and version<=?",
+        (job["uid"], job["day"], job["version"]),
+    )
+    # Count progress that arrived during classification toward the existing five-minute bundle.
+    first, urgent = db.execute(
+        "select min(ts),max(role!='progress') from events where uid=? and day=? and seq>?",
+        (job["uid"], job["day"], job["version"]),
+    ).fetchone()
+    since = min(first, finished) if first is not None else finished
+    due = finished if urgent else max(finished, since + 300)
+    db.execute(
+        "update jobs set attempts=0,urgent=?,due=? where uid=? and day=? and version>?",
+        (
+            3 if urgent else 1,
+            due,
+            job["uid"],
+            job["day"],
+            job["version"],
+        ),
+    )
+
+
+def defer(db, job):
+    db.execute(
+        "update jobs set due=?,attempts=attempts+1 where uid=? and day=? and version=?",
+        (now() + min(600, 15 * 2 ** min(6, job["attempts"])), job["uid"], job["day"], job["version"]),
+    )
+
+
+def daily(db, day):
+    live = day == date()
+    result = []
+    for topic in db.execute(
+        """select t.*,max(e.ts) as last,group_concat(distinct e.host) hosts from events e
+        join topics t using(uid) where e.day=? and exists(select 1 from events q where q.uid=t.uid and q.day<=? and q.role='ask')
+        group by t.uid order by last desc""",
+        (day, day),
+    ):
+        uid = topic["uid"]
+        events = db.execute(
+            "select id,ts,role from events where uid=? and day=? order by ts,seq", (uid, day)
+        ).fetchall()
+        asks = [e["ts"] for e in events if e["role"] == "ask"]
+        last = events[-1]
+        row = db.execute("select * from plans where uid=? and day=?", (uid, day)).fetchone()
+        plan = json.loads(row["plan"]) if row else {}
+        if plan.get("automated"):
+            continue
+        pending = db.execute("select urgent from jobs where uid=? and day=?", (uid, day)).fetchone()
+        active = max(last["ts"], topic["active"]) if live else last["ts"]
+        status = plan.get("status", "working")
+        if last["role"] == "blocked":
+            status = "stopped"
+        elif last["role"] == "ask" or (pending and status == "done" and last["role"] != "reply"):
+            status = "working"
+        if live and status == "working" and now() - active >= 2700:
+            status = "stopped"
+        if live and status == "working" and active > now() - 180:
+            status = "active"
+        result.append(
+            dict(
+                id=uid,
+                link=topic["link"],
+                agent=topic["agent"],
+                hosts=topic["hosts"].split(","),
+                title=plan.get("title")
+                or (topic["title"] if 0 < len(topic["title"]) <= 72 else "")
+                or "New " + topic["agent"] + " thread",
+                company=plan.get("company", "Sorting"),
+                project=plan.get("project", "Awaiting review"),
+                personal=plan.get("personal", False),
+                summary=plan.get("summary", ""),
+                tasks=plan.get("tasks", []),
+                asks=asks,
+                replies=sum(e["role"] == "reply" for e in events),
+                last=last["ts"],
+                active=active,
+                status=status,
+                pending=bool(pending),
+                review=key(uid, status, last["id"]),
+                error=last["role"] == "blocked",
+            )
+        )
+    return result

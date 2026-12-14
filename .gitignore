@@ -1,0 +1,16 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+.wrangler/
+.env
+.env.*
+!.env.example
+config.json
+deploy/wrangler.jsonc
+deploy/wrangler.sync.jsonc
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log

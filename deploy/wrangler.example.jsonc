@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "threadwatch",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "main": "worker.mjs",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": true
+  },
+  "vars": {
+    "ALLOWED_EMAILS": "you@example.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "THREADS",
+      "database_name": "threadwatch",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ]
+}

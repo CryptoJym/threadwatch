@@ -1,0 +1,628 @@
+.workHistory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding-bottom: 50px;
+}
+.historyBox,
+.record {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 23px 26px;
+}
+.record {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  overflow: hidden;
+}
+.record > div {
+  padding: 20px 23px 19px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+.record > div + div {
+  border-left: 1px solid var(--line);
+}
+.record > div > div,
+.record strong,
+.histHead,
+.histHead h2,
+.metricPick,
+.plotReadout,
+.histBottom,
+.workHistory .dayFoot,
+.dayAssessment,
+.dayAssessment span,
+.proofLine,
+.histBottom button,
+.dayFoot button,
+.calTools {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.record > div > div {
+  font-weight: 700;
+  font-size: 13px;
+}
+.record svg,
+.histHead h2 svg {
+  font-size: 20px;
+  color: var(--sea);
+}
+.record strong {
+  font-size: 34px;
+  font-weight: 750;
+  letter-spacing: -1.4px;
+  line-height: 1.25;
+}
+.record strong span:not(.portrait) {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  align-self: end;
+  margin-bottom: 5px;
+}
+.record .runStat {
+  background: radial-gradient(ellipse at 100% 130%, #137455, transparent 74%), #103c32;
+  color: white;
+}
+.runStat svg,
+.histLevel svg {
+  color: #ffbd62;
+}
+.runStat small {
+  color: #c9e5dd;
+}
+.histLevel strong {
+  justify-content: space-between;
+}
+.histLevel .portrait {
+  width: 43px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #e6b965;
+}
+.histHead,
+.histBottom,
+.dayFoot,
+.dayAssessment,
+.proofLine {
+  justify-content: space-between;
+}
+.histHead h2 {
+  font-size: 19px;
+  letter-spacing: -0.45px;
+  line-height: 1.4;
+}
+.histHead :is(select, input),
+.calTools {
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #d5dedb;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 11px;
+  line-height: 1.45;
+  min-height: 38px;
+  cursor: pointer;
+  max-width: 100%;
+  color: var(--ink);
+}
+.plotReadout {
+  font-size: 13px;
+  margin: 17px 0 16px;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.plotReadout span {
+  color: var(--muted);
+}
+.plot {
+  display: grid;
+  height: 166px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  margin: 0 0 46px;
+  border-bottom: 1px solid #c6d6cf;
+  background: repeating-linear-gradient(to bottom, #ecf0ee 0 1px, transparent 1px 25%);
+}
+.plot button {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  width: 100%;
+  height: 100%;
+}
+.plot button i {
+  display: block;
+  width: min(68%, 49px);
+  background-color: #5ba78e;
+  border-radius: 5px 5px 0 0;
+}
+.plot .highest i {
+  background-color: #0b624d;
+}
+.plot button.incomplete i {
+  background-image: repeating-linear-gradient(125deg, #fff7 0 2px, transparent 2px 5px);
+}
+.plot button[aria-pressed='true'] i,
+.plot button:hover i {
+  background-color: #e99f46;
+}
+.plot button span {
+  position: absolute;
+  white-space: nowrap;
+  color: #64716f;
+  top: calc(100% + 9px);
+  font-size: 12px;
+}
+.plot button:first-child span {
+  left: 0;
+}
+.plot button:last-child span {
+  right: 0;
+}
+.plot button em {
+  display: none;
+  position: absolute;
+  bottom: 68%;
+  font-size: 12px;
+  font-weight: 650;
+  font-style: normal;
+  white-space: nowrap;
+  padding: 7px 10px;
+  background: var(--ink);
+  color: white;
+  border-radius: 8px;
+  z-index: 1;
+  pointer-events: none;
+}
+.plot button:is(:hover, :focus-visible) em {
+  display: block;
+}
+.plot button:nth-child(-n + 4) em {
+  left: 0;
+}
+.plot button:nth-last-child(-n + 4) em {
+  right: 0;
+}
+.highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: stretch;
+}
+.highlights button {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 13px 18px;
+  border-radius: 12px;
+  background: #f3f7f5;
+}
+.highlights button:hover {
+  background: #e3f1ea;
+}
+.highlights b {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.highlights b span {
+  margin-left: 4px;
+  color: #087357;
+  font-variant-numeric: tabular-nums;
+}
+.highlights button.strongest {
+  background: #e5f4eb;
+}
+.highlights button.strongest:hover {
+  background: #cce9da;
+}
+.plotNote {
+  display: block;
+  margin: 14px 0 -5px;
+}
+.proofGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.calTools {
+  padding: 0;
+  gap: 0;
+}
+.calTools button {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0 10px;
+}
+.calTools button:hover {
+  color: var(--sea);
+}
+.dateGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 18px 0;
+}
+.dateGrid small {
+  text-align: center;
+  font-weight: 650;
+  padding-bottom: 5px;
+}
+.dateGrid button {
+  min-height: 39px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.dateGrid button:disabled {
+  background: transparent;
+}
+.dateGrid button[aria-pressed='true'],
+.dateGrid button:not(:disabled):hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.calendar .cross {
+  background: #147858;
+  color: white;
+}
+.calendar .code {
+  background: #d7def4;
+  color: #384579;
+}
+.calendar .single {
+  background: #bce9d4;
+  color: #105642;
+}
+.calendar .unknown {
+  background: #f0f3f2;
+  color: #60726b;
+}
+.legend {
+  display: flex;
+  gap: 8px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: #576861;
+  font-size: 12px;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.dayAssessment {
+  margin: 19px 0 10px;
+  color: var(--sea);
+  font-weight: 700;
+  font-size: 13px;
+}
+.dayAssessment svg {
+  font-size: 18px;
+}
+.proofLine {
+  padding: 9px 0;
+  border-top: 1px solid #eff2f0;
+  font-size: 13px;
+  font-weight: 550;
+}
+.proofLine small {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.proofLine b {
+  font-variant-numeric: tabular-nums;
+}
+.dayFoot {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.histBottom button,
+.dayFoot button,
+.sourcesNote a {
+  font-weight: 700;
+  color: var(--sea);
+  font-size: 13px;
+}
+.histBottom,
+.workHistory .histHead {
+  flex-wrap: wrap;
+}
+.sourcesNote summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.explain {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  line-height: 1.65;
+  font-size: 13px;
+}
+.workHistory p {
+  color: #4f625c;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 9px 0;
+}
+@media (max-width: 1050px) {
+  .record > div {
+    padding: 16px;
+  }
+  .record strong {
+    font-size: 28px;
+  }
+  .historyBox {
+    padding: 20px;
+  }
+  .histLevel .portrait {
+    width: 35px;
+  }
+  .nav {
+    gap: 24px;
+  }
+  nav {
+    gap: 19px;
+  }
+}
+@media (max-width: 920px) {
+  .record {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .record > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .proofGrid,
+  .explain {
+    grid-template-columns: 1fr;
+  }
+  .explain {
+    gap: 0;
+  }
+  .record > div {
+    padding: 18px 22px;
+  }
+  .histLevel strong {
+    justify-content: flex-start;
+    gap: 20px;
+  }
+  .nav {
+    gap: 16px;
+  }
+  nav {
+    gap: 14px;
+  }
+  .rightnav {
+    gap: 14px;
+  }
+  .highlights button {
+    padding: 10px 14px;
+  }
+  .highlights b {
+    font-size: 14px;
+  }
+}
+@media (max-width: 810px) {
+  .nav {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 13px;
+    gap: 6px;
+  }
+  nav {
+    order: 4;
+    width: 100%;
+    height: 45px;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .plot {
+    height: 150px;
+  }
+}
+@media (max-width: 640px) {
+  .workHistory,
+  .proofGrid {
+    gap: 14px;
+  }
+  .historyBox {
+    padding: 16px;
+  }
+  .record > div {
+    padding: 15px 12px;
+    gap: 5px;
+    justify-content: flex-start;
+  }
+  .record > div > div {
+    font-size: 12px;
+    gap: 5px;
+    line-height: 1.4;
+  }
+  .record strong {
+    font-size: 26px;
+    gap: 6px;
+  }
+  .record svg {
+    font-size: 16px;
+  }
+  .record small {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .histLevel .portrait {
+    width: 28px;
+  }
+  .histHead h2 {
+    font-size: 17px;
+  }
+  .metricPick {
+    width: 100%;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .metricPick select {
+    flex: 1;
+    min-width: 0;
+    padding: 7px;
+    font-size: 12px;
+  }
+  .metricPick select:first-child {
+    flex: 1.55;
+  }
+  .plot {
+    height: 126px;
+  }
+  .plot button span {
+    font-size: 10px;
+  }
+  .plot button i {
+    border-radius: 3px 3px 0 0;
+    width: 77%;
+  }
+  .plot button:nth-child(-n + 9) em {
+    left: 0;
+  }
+  .plot button:nth-last-child(-n + 9) em {
+    right: 0;
+    left: auto;
+  }
+  .highlights {
+    gap: 6px;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .highlights button {
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .highlights small:last-child {
+    display: none;
+  }
+  .histBottom {
+    gap: 12px;
+  }
+  .proofPanel input {
+    padding: 5px;
+    font-size: 12px;
+  }
+  .dateGrid button {
+    min-height: 34px;
+  }
+  .dateGrid {
+    gap: 5px;
+  }
+  .legend {
+    font-size: 11px;
+    gap: 8px;
+  }
+}
+@media (max-width: 410px) {
+  nav button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  nav .badge {
+    padding: 1px 4px;
+    min-width: 0;
+    font-size: 10px;
+  }
+  .record > div {
+    padding: 13px 10px;
+  }
+  .record svg {
+    display: none;
+  }
+  .record strong {
+    font-size: 23px;
+  }
+  .record > div > div {
+    font-size: 11px;
+  }
+  .histLevel .portrait {
+    width: 26px;
+  }
+  .histHead h2 {
+    font-size: 16px;
+  }
+  .calTools button {
+    padding: 0 7px;
+  }
+  .plot button span {
+    font-size: 9px;
+  }
+  .plot button:first-child span {
+    left: -6px;
+  }
+}
+@media (max-width: 350px) {
+  nav button {
+    font-size: 11px;
+  }
+  .record strong .portrait {
+    display: none;
+  }
+  .metricPick select {
+    font-size: 11px;
+    padding: 3px;
+  }
+  .plot button:nth-child(2n) span {
+    display: none;
+  }
+}
+.inspectRun .proofStrip {
+  display: flex;
+  overflow: hidden;
+  border-radius: 4px;
+  height: 13px;
+  background: #e3ebe7;
+  margin: 17px 0 9px;
+  align-items: stretch;
+}
+.proofStrip i {
+  width: auto;
+  border-radius: 0;
+  height: 100%;
+  background: transparent;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.proofStrip .hit {
+  background: #14855e;
+}
+.inspectRun .dayFoot select {
+  color: #096a50;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 700;
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+}
+@media (max-width: 640px) {
+  .inspectRun .histHead select {
+    width: 100%;
+  }
+  .inspectRun .dayFoot {
+    gap: 7px;
+  }
+  .dayAssessment {
+    flex-wrap: wrap;
+  }
+}
