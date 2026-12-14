@@ -9,7 +9,7 @@ import sys
 import time
 
 home = Path.home()
-root = home / ".local/share/threadwatch"
+root = Path(os.environ.get("THREADWATCH_HOME", home / ".local/share/threadwatch")).expanduser()
 app = root / "app"
 python_bin = shutil.which("python3") or sys.executable
 os.umask(0o077)

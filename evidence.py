@@ -25,7 +25,7 @@ def genuine(text):
     if not text or sources.synthetic(text):
         return False
     if re.search(
-        r"^(?:\[gas town\]|\[from |📬|gt |i am (?:deacon|witness|refinery|mayor|boot|polecat)|polecat dispatched|health_check:|run .?gt |# conductor |run one cycle|you are (?:a |an |the )|judge each numbered|extract at most|launch notice|continue github issue #|you.re the |:\s*\"maintenance|\[pasted text|\[image #|\[scheduled|\[automated|agent[- ]inbox|hook:|process your hook|threadwatch |you are running |\[agent |\[system|\[heartbeat|gt$|heartbeat|load (?:your )?context)",
+        r"^(?:\[from |📬|health_check:|# conductor |run one cycle|you are (?:a |an |the )|judge each numbered|extract at most|launch notice|continue github issue #|you.re the |:\s*\"maintenance|\[pasted text|\[image #|\[scheduled|\[automated|agent[- ]inbox|hook:|process your hook|threadwatch |you are running |\[agent |\[system|\[heartbeat|heartbeat|load (?:your )?context)",
         text.strip(),
         re.I,
     ):
@@ -196,23 +196,17 @@ class Archive(sources.Collector):
                     try:
                         d = json.loads(line)
                         text = d.get("display", "").strip()
-                        project = Path(d.get("project") or "/")
-                        if any(project.is_relative_to(HOME / folder) for folder in ("gt", "gastown")):
-                            continue
                         if text.lower().startswith(
                             (
-                                "work slung:",
                                 "check your hook",
-                                "formula mol-",
                                 "automated notice from",
                                 "urgent: your pr",
-                                "your polecat",
                                 "you have been assigned",
                                 "account switched clean",
                             )
                         ):
                             continue
-                        if text.startswith(("/", "!", "<", "[GAS", "[from", "[gt", "[GIT")):
+                        if text.startswith(("/", "!", "<", "[from", "[GIT")):
                             continue
                         self.record(
                             "Claude", d.get("sessionId", ""), "", d["timestamp"], "ask", text, None

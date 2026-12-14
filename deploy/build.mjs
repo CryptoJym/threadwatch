@@ -1,8 +1,14 @@
 import { readFile, writeFile, cp, mkdir, copyFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
-import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
+
+const args = process.argv.slice(2)
+const cfgFlagIdx = args.indexOf('--config')
+// Always read the sanitized example config by default so local deploy/wrangler.jsonc
+// never leaks real Cloudflare IDs, routes, or emails into dist/.
+const wranglerSource =
+  cfgFlagIdx >= 0 && args[cfgFlagIdx + 1] ? args[cfgFlagIdx + 1] : 'deploy/wrangler.example.jsonc'
 
 const out = resolve('dist')
 const dest = join(out, 'public/threads')
@@ -11,13 +17,25 @@ await mkdir(dest, { recursive: true })
 await copyFile('deploy/worker.mjs', join(out, 'worker.mjs'))
 await copyFile('deploy/board-api.mjs', join(out, 'board-api.mjs'))
 
-const wranglerSource = existsSync('deploy/wrangler.jsonc')
-  ? 'deploy/wrangler.jsonc'
-  : 'deploy/wrangler.example.jsonc'
 const config = JSON.parse(await readFile(wranglerSource, 'utf8'))
 await writeFile(join(out, 'wrangler.jsonc'), JSON.stringify(config, null, 2))
 
-const local = { ...config }
+// Scrub all deployment-specific IDs and allowlists from local dev config; opt into local-dev auth bypass ONLY here.
+const local = {
+  ...config,
+  name: 'threadwatch-local',
+  workers_dev: false,
+  vars: {
+    ALLOW_LOCAL_DEV: '1',
+  },
+  d1_databases: Array.isArray(config.d1_databases)
+    ? config.d1_databases.map((db) => ({
+        binding: db.binding,
+        database_name: db.database_name || 'threadwatch-local',
+        database_id: 'local-dev-only',
+      }))
+    : [],
+}
 delete local.routes
 delete local.account_id
 await writeFile(join(out, 'local.jsonc'), JSON.stringify(local, null, 2))

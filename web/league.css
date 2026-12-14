@@ -19,8 +19,25 @@
   display: block;
 }
 .portrait .initials {
-  font-size: clamp(14px, 34%, 56px);
+  font-size: 13px;
   line-height: 1;
+  align-self: center;
+  margin: 0;
+}
+.emblem .portrait .initials {
+  font-size: 30px;
+}
+.expedition .poster .initials {
+  font-size: clamp(44px, 7vw, 76px);
+  letter-spacing: -0.05em;
+  opacity: 0.9;
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+.kitList .portrait .initials {
+  font-size: 14px;
+}
+.histLevel .portrait .initials {
+  font-size: 13px;
 }
 .tile0 {
   background: radial-gradient(circle at 28% 24%, #4f8a7c 0%, #1d3c36 58%, #102421 100%);
@@ -95,7 +112,7 @@
 .emblem .portrait {
   width: 100%;
   border-radius: 50%;
-  display: block;
+  display: inline-flex;
 }
 .emblem > span:last-child {
   position: absolute;
@@ -329,7 +346,7 @@
   border: 2px solid transparent;
 }
 .kitList button .portrait {
-  display: block;
+  display: inline-flex;
   width: 100%;
   border-radius: 10px;
 }
@@ -569,6 +586,9 @@
   color: #376753;
   font-size: 12px;
   font-weight: 750;
+}
+.rivalName .portrait {
+  color: #ecfbf5;
 }
 .rivalName > span:last-child {
   display: block;

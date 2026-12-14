@@ -168,17 +168,10 @@ def synthetic(prompt):
         (
             "resolve each independent synthetic",
             "resolve these independent synthetic",
-            "resolve these 15 independent synthetic",
-            "you are choosing optional tools for 24 independent synthetic",
-            'output only a json object with key "result" equal to the int',
-            "[clean-room business operations evaluation",
-            "you are the ecosystem cartographer",
-            "you are the ecosystem housekeeper",
+            "output only a json object with key \"result\" equal to the int",
             "<t3_code_",
-            "run `ls ~/.ssh",
             "run this exact bash command and print only its stdout:",
             'run `python3 -c "print(2+2)',
-            "reply with only the word vault_ok",
         )
     ) or bool(re.fullmatch(r"(?:say|reply)(?: with)?(?: exactly)?:? ok[.!]?", text))
 

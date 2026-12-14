@@ -70,11 +70,11 @@ flowchart LR
 | **Authentication** | Cloudflare Access email allowlist (`ALLOWED_EMAILS`) | GitHub OAuth 2.0 + signed `HttpOnly` session cookies in D1 (`sessions`), tying every user to a verified `github_id` and `github_login`. |
 | **Collector Pairing** | Single global `SYNC_KEY` HMAC secret copied manually | Per-device scoped tokens (`device_tokens`, hashed SHA-256) issued via **OAuth Device Flow** (`threadwatch login`, like `gh auth login`) and revocable per device in the UI. |
 | **Multi-Machine Sync** | MacBook forwards over SSH to a hardcoded second Mac (`hub_host`) | Every device pushes directly over HTTPS with its own `device_id`. The Worker stores `user_device_pulses` and materializes a merged daily projection per `(user_id, day)`. |
-| **Database Schema** | 3 global tables (`days`, `seen`, `impact_reviews`) | 13 tenant-scoped and league-scoped tables in [`deploy/schema.multiuser.sql`](../deploy/schema.multiuser.sql) with composite primary keys `(user_id, ...)`. |
+| **Database Schema** | 3 global tables (`days`, `seen`, `impact_reviews`) | 15 tenant-scoped, auth-flow, and league-scoped tables in [`deploy/schema.multiuser.sql`](../deploy/schema.multiuser.sql) with composite primary keys `(user_id, ...)` and DB-enforced `CHECK`/composite-FK invariants. |
 | **Leaderboard Data** | Local `peers.py` polls GitHub for 1 owner + 7 hardcoded AI repos | Server-side Cloudflare Cron refreshes `github_daily_stats` once per active GitHub handle (deduplicated across all rooms), ranking **real joined builders** alongside optional **Reference Cohorts**. |
 | **Daily Weight Judge** | Local `league.py` calls Antigravity CLI once per day | Shared server-side daily judge runs **once per league per UTC day** on anonymous `[merges, commits, days]` tuples, with deterministic fallback (`50 / 30 / 20`). |
 | **AI Task Classifier** | Hardcoded Antigravity CLI (`gemini-4-neon`) | Pluggable `Classifier` interface: Antigravity CLI, Gemini API, Anthropic, OpenAI, local Ollama, or zero-LLM `heuristic` mode. |
-| **Profile & Timezone** | Single configured profile + `America/Denver` | Stored per user in `users` (`display_name`, `avatar_url`, `timezone`) and rendered dynamically in the SPA. |
+| **Profile & Timezone** | Single configured profile + configurable local TZ | Stored per user in `users` (`display_name`, `avatar_url`, `timezone`) and rendered dynamically in the SPA. |
 
 ---
 
@@ -114,24 +114,24 @@ flowchart LR
 
 The full target DDL lives in [`deploy/schema.multiuser.sql`](../deploy/schema.multiuser.sql). Key tables and isolation boundaries:
 
-- **Identity & Auth:** `users`, `sessions`, `device_tokens`
+- **Identity & Auth:** `users` (case-insensitive lowercase `github_login`, minimal `read:user` OAuth—no `repo` tokens stored in D1), `sessions`, `oauth_states` (PKCE + CSRF state), `device_auth_codes` (short-lived single-use CLI Device Flow codes), `device_tokens` (scoped `publish:write`, optional `expires_at`, soft-revoked via `revoked_at`)
 - **Private Per-User Workspace (strictly `WHERE user_id = :actor`):**
-  - `user_days(user_id, day, updated_at, snapshot_hash, data_json)`
-  - `user_device_pulses(user_id, device_id, day, updated_at, threads_json, health_json)`
+  - `user_days(user_id, day, version, updated_at, snapshot_hash, data_json)`
+  - `user_device_pulses(user_id, device_id, day, updated_at, threads_json, health_json)` — composite FK `(user_id, device_id) REFERENCES device_tokens(user_id, id) ON DELETE RESTRICT` prevents cross-tenant device binding and preserves history on soft-revoke
   - `user_seen(user_id, review_id, seen_at)`
   - `user_journey(user_id, day, work_xp, league_bonus, level, streak, direct_streak)`
   - `user_impact_reviews(user_id, end_day, data_json, created_at)`
 - **Shared Competitive Arena (public / league-scoped only):**
-  - `leagues(id, slug, name, visibility, invite_code_hash, owner_user_id, scoring_mode, include_reference_cohort, reference_repos_json)`
+  - `leagues(id, slug, name, visibility, invite_code_hash, invite_expires_at, invite_rotated_at, invite_max_uses, owner_user_id, scoring_mode, include_reference_cohort, reference_repos_json)` — DB `CHECK` enforces non-null `invite_code_hash` on invite rooms and restricts `coop_xp` strictly to `visibility = 'invite'`
   - `league_members(league_id, user_id, role, share_coop_stats, joined_at)`
-  - `github_daily_stats(github_login, day, public_prs_merged, public_commits, fetched_at)`
-  - `league_judgments(league_id, day, merges_weight, commits_weight, days_weight, why, model, created_at)`
-  - `league_standings(league_id, day, computed_at, data_json)`
+  - `github_daily_stats(github_id, github_login, day, public_prs_merged, external_prs_merged, public_commits, fetched_at)` — keyed by immutable `github_id` to prevent handle-rename hijacking
+  - `league_judgments(league_id, day, merges_weight, commits_weight, days_weight, why, model, created_at)` — written with `INSERT OR IGNORE`
+  - `league_standings(league_id, day, computed_at, data_json)` — public GitHub standings only; never bakes private totals or co-op telemetry into materialized rows
 
 ### Multi-Device Merge Rule (Replacing SSH Hub Sync)
 When a user runs collectors on multiple machines (e.g., laptop + workstation):
-1. Each machine publishes its local `threads[]` and adapter `health` to `POST /api/v1/publish/device` with its `device_id`.
-2. The server upserts `user_device_pulses(user_id, device_id, day)` and merges all devices for `(user_id, day)`:
+1. Each machine publishes its local `threads[]` (with `classified_at`), optional daily archive summary, and adapter `health` to `POST /api/v1/publish/device` with its `device_id` (`<= 1.8 MB` verified on decoded bytes).
+2. The server upserts `user_device_pulses(user_id, device_id, day)` with a monotonic guard (`WHERE excluded.updated_at >= user_device_pulses.updated_at`) and atomically merges all active devices into `user_days` using optimistic compare-and-swap (`WHERE user_id = ? AND day = ? AND version = ?`) with bounded retries (or a per-user Durable Object) to eliminate concurrent lost updates:
    - Same `thread.id` across devices merges `hosts` (set union), unions `asks` timestamps, takes the max `active`/`last` timestamp, and selects the latest classified `tasks`/`summary` by `classified_at`.
    - `sources[]` becomes the array of all active devices for that user.
 3. Result: **zero SSH configuration**, works seamlessly across macOS, Linux, and Windows, and preserves the exact single-machine UX for solo-laptop users.
@@ -140,20 +140,23 @@ When a user runs collectors on multiple machines (e.g., laptop + workstation):
 
 ## 6. Fair Competition, Anti-Gaming & Scaling
 
-### 6.1 Preventing Leaderboard Spoofing
-1. **Verified Identity:** Every competitor row is keyed by `users.github_login` from GitHub OAuth—users cannot type arbitrary GitHub handles.
-2. **Server-Side Verification:** Official standings read exclusively from `github_daily_stats`, populated by the server directly from GitHub's GraphQL API. Client collectors have **no write route** to league tables.
-3. **Asymmetric Private Toggle Stays Private:** If a user opts in to compare their private GitHub activity ("Include my private GitHub"), those numbers are computed only for their own browser view, labeled asymmetric, never stored in shared league tables, and never grant League Bonus XP.
-4. **Bot & Automation Guardrails:** Retain `peers.py`'s `__typename == "User"` check and bot username filter when selecting reference cohorts; flag anomalous bursts (e.g., >500 commits/day) transparently on the detail drawer without silently altering raw GitHub facts.
-5. **Verified League Bonus XP:** `user_journey.league_bonus` (`10 × strictly_outranked_accounts` on the user's primary public league, daily high-water mark) is written by the server Cron job—never trusted from client uploads.
+### 6.1 Preventing Leaderboard Spoofing & Cross-Tenant Leaks
+1. **Verified Identity:** Every competitor row is keyed by immutable `users.github_id` from GitHub OAuth (minimal `read:user` scope)—users cannot type arbitrary handles or hijack stats via GitHub handle renames.
+2. **Server-Side Verification:** Official standings read exclusively from `github_daily_stats`, populated by the server directly from GitHub's GraphQL API using a public-only GitHub App token (never reusing User A's OAuth token to query User B). Client collectors have **no write route** to league tables.
+3. **Asymmetric Private Toggle Stays Strictly Local:** We do **not** request or store `repo`-scoped GitHub OAuth tokens in D1. Optional self-only private GitHub counts are computed locally by the user's own `gh` CLI and displayed only in their private view—never stored in shared league tables and never granting League Bonus XP.
+4. **Dynamic Co-op Telemetry & Uniform `404` Isolation:** Materialized `league_standings.data_json` stores public GitHub standings only. Inside `visibility = 'invite'` rooms, opt-in `share_coop_stats` Work XP/streaks are merged dynamically on read from live membership flags (so opting out or leaving immediately removes visibility). Non-members requesting an invite league receive a uniform `404` to prevent room enumeration.
+5. **Strict CSRF & Invite Security:** All cookie-authenticated mutating endpoints (`POST`/`PATCH`/`DELETE`, especially `POST /api/v1/auth/device/approve`) enforce `SameSite=Lax; Secure; HttpOnly`, exact `Origin === url.origin`, `Sec-Fetch-Site: same-origin`, and exact `Content-Type: application/json`. Invite codes use ≥128-bit CSPRNG entropy stored as server-peppered HMAC-SHA256 hashes with strict join rate limits and owner rotate/revoke controls.
+6. **Anti-Gaming Guardrails:**
+   - **Canonical Global League Bonus:** `user_journey.league_bonus` (`10 × strictly_outranked_accounts`, capped daily) is computed server-side strictly from the canonical platform-curated Global Builder League keyed by **UTC date** (preventing custom empty-room farming or timezone-shift double-dipping).
+   - **External vs. Self-Merged PR Visibility:** `github_daily_stats` tracks `external_prs_merged` alongside `public_prs_merged` so self-merged throwaway repos cannot masquerade as externally reviewed delivery; bot accounts (`__typename == 'User'` + `BOT` regex) remain excluded.
+   - **Clear Provenance Badges:** Public `/api/v1/u/:login` cards display server-verified GitHub rank/medals distinctly from any opt-in `Self-reported Collector Telemetry`.
+   - **Reference Cohort Quota Guard:** `leagues.reference_repos_json` validates strict `owner/repo` syntax against a curated catalog or per-league repo cap so custom rooms cannot exhaust platform GitHub GraphQL quota.
 
 ### 6.2 Scaling GitHub API Rate Limits
-- **Deduplicated Handle Cache:** `github_daily_stats` caches counts per `(github_login, day)` globally across all leagues. A handle appearing in 50 rooms is fetched once per 30-minute window.
+- **Deduplicated Handle Cache:** `github_daily_stats` caches counts per `(github_id, day)` globally across all leagues. A builder appearing in 50 rooms is fetched once per 30-minute window.
 - **Batched GraphQL Queries:** Mirror `peers.py`'s aliased query pattern (`p0: user(login: ...) p1: user(login: ...)`) to fetch 5–10 builders per GraphQL call.
-- **Linear Rate-Limit Scaling:**
-  - *Small scale (<100 users):* One GitHub App installation token (5,000 GraphQL points/hr) refreshes 100 active users + 35 reference peers every 30 minutes using <10% of quota.
-  - *Community scale (100–10,000+ users):* Refresh each active user using their own encrypted OAuth token (5,000 pts/hr per user!) or split refresh jobs across Cloudflare Queues so each Worker invocation handles a small batch well within CPU limits.
-- **Shared Daily Judge:** One anonymized judge prompt per league per UTC day (input: sorted anonymous `[merges, commits, active_days]` rows; output: bounded integer weights `40–65 / 20–45 / 10–25` summing to 100 + plain-English explanation). Cost is negligible (~1 short LLM call/league/day), with deterministic fallback weights (`50 / 30 / 20`) if the judge endpoint errors.
+- **Worker & Queue Partitioning:** One public-only GitHub App installation token (5,000 GraphQL points/hr, scaling with app installations) handles hundreds of active builders every 30 minutes; at larger scale, Cloudflare Queues fan out small refresh batches well within Worker CPU limits.
+- **Shared Daily Judge:** One anonymized judge prompt per league per UTC day written with `INSERT OR IGNORE` (input: sorted anonymous `[merges, commits, active_days]` rows; output: bounded integer weights `40–65 / 20–45 / 10–25` summing to 100 + plain-English explanation), with deterministic fallback weights (`50 / 30 / 20`) if the judge endpoint errors.
 
 ---
 
@@ -182,9 +185,12 @@ When a user runs collectors on multiple machines (e.g., laptop + workstation):
 - `GET  /api/v1/leagues` — List user's joined leagues + Global League summary.
 - `POST /api/v1/leagues` — Create a new public or invite-only league/room.
 - `POST /api/v1/leagues/join` — Join by `slug` (if public) or `invite_code` (if invite-only).
-- `DELETE /api/v1/leagues/:id/leave` — Leave a league.
-- `GET  /api/v1/leagues/:id/standings?day=YYYY-MM-DD&cohort=joined|all` — Return materialized standings, daily judge weights, and head-to-head comparison data (filterable by *Joined Builders Only* vs. *Joined + Reference Cohort*).
-- `GET  /api/v1/u/:login` — Opt-in public builder card (404 unless `users.public_profile = 1`; exposes only public GitHub rank, level tier, streak badge, and public league medals).
+- `POST /api/v1/leagues/:id/invite/rotate` — Owner rotates or revokes invite code.
+- `PATCH /api/v1/leagues/:id/membership` — Toggle caller's `share_coop_stats` inside an invite room.
+- `DELETE /api/v1/leagues/:id/members/:userId` — Owner/admin removes a member.
+- `DELETE /api/v1/leagues/:id/leave` — Leave a league (atomically syncs `joined_global_league` if leaving Global League).
+- `GET  /api/v1/leagues/:id/standings?day=YYYY-MM-DD&cohort=joined|all` — Return materialized public standings + dynamic on-read co-op telemetry (uniform `404` for non-members on invite rooms).
+- `GET  /api/v1/u/:login` — Opt-in public builder card (`404` unless `users.public_profile = 1`; separates server-verified GitHub rank/medals from opt-in `Self-reported Collector Telemetry`).
 
 ---
 

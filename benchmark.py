@@ -7,14 +7,16 @@ import json
 import os
 import sys
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from peers import BOT, OWNER, PROJECTS, atomic, gql
 
 ROOT = Path(os.environ.get("REVIEW_DIR", Path.home() / ".local/share/threadwatch/review"))
-LAST = date.fromisoformat(os.environ.get("REVIEW_END", "2026-12-12"))
 DAY = timedelta(days=1)
+LAST = date.fromisoformat(
+    os.environ.get("REVIEW_END", (datetime.now(timezone.utc).date() - DAY).isoformat())
+)
 FIRST = LAST - 83 * DAY
 SELECT = FIRST - 28 * DAY
 FOLDER = ROOT / str(LAST)

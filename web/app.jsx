@@ -617,6 +617,13 @@ function App() {
   const [busy, setBusy] = useState(false)
   const refresh = () => reload((v) => v + 1)
   useEffect(() => {
+    const syncHash = () => {
+      changeTab(location.hash === '#league' ? 'League' : location.hash === '#history' ? 'History' : 'Overview')
+    }
+    window.addEventListener('hashchange', syncHash)
+    return () => window.removeEventListener('hashchange', syncHash)
+  }, [])
+  useEffect(() => {
     const controller = new AbortController()
     let running = false
     async function read() {

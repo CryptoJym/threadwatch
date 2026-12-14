@@ -3,7 +3,7 @@
   "name": "threadwatch",
   "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
   "compatibility_date": "2026-11-27",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "main": "worker.mjs",
   "assets": {
@@ -12,8 +12,16 @@
     "not_found_handling": "404-page",
     "run_worker_first": true
   },
+  "routes": [
+    {
+      "pattern": "board.example.com",
+      "custom_domain": true
+    }
+  ],
   "vars": {
-    "ALLOWED_EMAILS": "you@example.com"
+    "ALLOWED_EMAILS": "you@example.com",
+    "CF_ACCESS_TEAM_DOMAIN": "your-team.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "YOUR_CLOUDFLARE_ACCESS_AUD_TAG"
   },
   "d1_databases": [
     {

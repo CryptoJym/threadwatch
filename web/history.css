@@ -60,7 +60,7 @@
   letter-spacing: -1.4px;
   line-height: 1.25;
 }
-.record strong span:not(.portrait) {
+.record strong > span:not(.portrait) {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.2px;

@@ -117,17 +117,13 @@ function Lead({ data }) {
               ? 'Fast releases. Limited evidence of outside validation.'
               : 'Public delivery and private output tell different stories.'}
           </h2>
-          <p>
-            {production ? (
-              <>
-                {primarySite} reached production in a median of {elapsed(production.medianSeconds)} after a commit. Of{' '}
-                {n(production.authored)} successful revisions under your account, {n(production.noPR)}{' '}
-              </>
-            ) : (
-              <>Across all configured repositories, </>
-            )}
-            had no linked merged pull request.
-          </p>
+          {production && (
+            <p>
+              {primarySite} reached production in a median of {elapsed(production.medianSeconds)} after a commit. Of{' '}
+              {n(production.authored)} successful revisions under your account, {n(production.noPR)} had no linked
+              merged pull request.
+            </p>
+          )}
           <p>
             Your {n(pub.pr)} public merges were {verdict} the peer median of {n(broad.median)}. The busiest
             group’s median was {n(high.median)}. Your {n(mine.pr)} public and private merges exceed all but{' '}
@@ -613,7 +609,7 @@ function Evidence({ data, index, setIndex }) {
             {n(r.total)} <em>distinct commit IDs</em>
           </div>
           <p>
-            {n(r.primary ?? r.mac ?? 0)} on the primary machine and {n(r.secondary ?? r.studio ?? 0)} on the
+            {n(r.primary ?? 0)} on the primary machine and {n(r.secondary ?? 0)} on the
             secondary machine, with {n(r.shared)} present on both. Each non-merge commit counts once.
           </p>
           <div className="stack">
@@ -899,7 +895,7 @@ load()
       data.schema !== 1 ||
       data.spans?.length !== 4 ||
       !data.owner ||
-      !data.releases?.[1] ||
+      !Array.isArray(data.releases) ||
       !group(data, true).length
     )
       throw new Error('Missing snapshot')

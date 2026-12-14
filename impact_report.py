@@ -38,7 +38,7 @@ def local_inputs(root):
         devices.append({k: v[0] for k, v in data.items() if str(FIRST) <= v[0] <= str(LAST)})
     if not all(devices):
         raise ValueError("Both machines need an identity-filtered Git export")
-    book, studio = devices
+    primary_dev, secondary_dev = devices
     github = read(FOLDER / "github-git.json")
     refs = {}
     for name in ("primary", "secondary", "primary-index", "secondary-index"):
@@ -51,13 +51,13 @@ def local_inputs(root):
                 refs[sha][:3] = [max(x, y) for x, y in zip(refs[sha][:3], v[:3])]
             else:
                 refs[sha] = v[:]
-    for sha, d in book.items():
-        if sha in studio and studio[sha] != d:
+    for sha, d in primary_dev.items():
+        if sha in secondary_dev and secondary_dev[sha] != d:
             raise ValueError("Local timestamp mismatch")
-    for sha, d in (book | studio).items():
+    for sha, d in (primary_dev | secondary_dev).items():
         if sha in github and github[sha][0] != d:
             raise ValueError("GitHub timestamp mismatch")
-    return book, studio, github, refs
+    return primary_dev, secondary_dev, github, refs
 
 
 def evidence_bucket(sha, github, refs):
@@ -77,10 +77,10 @@ def evidence_bucket(sha, github, refs):
 
 
 def local_evidence(days, sources, start, end):
-    book, studio, github, refs = sources
+    primary_dev, secondary_dev, github, refs = sources
     keys = lambda data: {k for k, d in data.items() if start <= d <= end}
-    b = keys(book)
-    s = keys(studio)
+    b = keys(primary_dev)
+    s = keys(secondary_dev)
     all_ids = b | s
     remote = {k for k, v in github.items() if start <= v[0] <= end}
     coverage = Counter(evidence_bucket(k, github, refs) for k in all_ids)
@@ -104,7 +104,7 @@ def local_evidence(days, sources, start, end):
         unresolved=coverage["unresolved"],
         scanned=len(all_ids & refs.keys()),
         trees=len({refs[k][3] for k in all_ids & refs.keys()}),
-        localDays=len({d for d in (book | studio).values() if start <= d <= end}),
+        localDays=len({d for d in (primary_dev | secondary_dev).values() if start <= d <= end}),
         otherDays=sum(direct(r) for r in daily),
         corroborated=sum(r["proof"] >= 2 for r in daily),
         inputDays=sum(r["asks"] > 0 for r in daily),

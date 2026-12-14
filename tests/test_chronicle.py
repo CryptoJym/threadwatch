@@ -37,11 +37,10 @@ class WorkHistory(TestCase):
 
     def test_automation_and_real_input(self):
         for prompt in [
-            "[GAS TOWN] status",
-            "Polecat dispatched",
+            "[automated] status",
             "Agent Inbox wake",
             "Reply exactly: OK",
-            "Run `gt hook` to check your assignment",
+            "hook: check your assignment",
             "You are the Independent supervisor",
         ]:
             self.assertFalse(genuine(prompt))

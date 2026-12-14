@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
 import sync from '../deploy/sync.mjs'
+import worker from '../deploy/worker.mjs'
 import { threadwatch } from '../deploy/board-api.mjs'
 import { totals, visible, reviews, series } from '../web/model.mjs'
+
 const sample = {
   id: 'thread',
   hosts: ['Laptop'],
@@ -21,6 +23,27 @@ const sample = {
   status: 'done',
   review: 'a',
 }
+
+function b64url(input) {
+  const buf = typeof input === 'string' ? Buffer.from(input) : Buffer.from(input)
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function makeRsaAccessFixture() {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify'],
+  )
+  const pubJwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'test-kid-1', use: 'sig', alg: 'RS256' }
+  const signJwt = async (payload, header = { alg: 'RS256', kid: 'test-kid-1', typ: 'JWT' }) => {
+    const body = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(payload))}`
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(body))
+    return `${body}.${b64url(new Uint8Array(sig))}`
+  }
+  return { jwksJson: JSON.stringify({ keys: [pubJwk] }), signJwt }
+}
+
 test('Counts only input and confirmed work toward XP', () => {
   const s = totals([sample, { ...sample, id: 'two', tasks: [], asks: [] }])
   assert.deepEqual([s.threads, s.direct, s.asks, s.done, s.steps, s.xp, s.progress], [2, 1, 2, 1, 1, 15, 67])
@@ -29,6 +52,7 @@ test('Counts only input and confirmed work toward XP', () => {
     2,
   )
 })
+
 test('Search nested tasks and combine scope and host filters', () => {
   assert.equal(
     visible([sample], { scope: 'Personal', search: 'confirm', agent: 'Codex', host: 'Laptop' }).length,
@@ -37,12 +61,14 @@ test('Search nested tasks and combine scope and host filters', () => {
   assert.equal(visible([sample], { host: 'Workstation' }).length, 0)
   assert.equal(visible([sample], { scope: 'Company' }).length, 0)
 })
+
 test('A new outcome on a reviewed thread surfaces again', () => {
   assert.equal(reviews([sample], ['a'], false).length, 0)
   assert.equal(reviews([{ ...sample, review: 'b' }], ['a'], false).length, 1)
   assert.equal(reviews([{ ...sample, status: 'working' }], [], false).length, 0)
 })
-test('Only valid recent signed uploads can change a daily snapshot', async () => {
+
+test('Only valid recent signed uploads within byte limit can change a daily snapshot', async () => {
   const secret = 'test-key',
     raw = JSON.stringify({ day: '2026-12-13', threads: [] }),
     now = Math.floor(Date.now() / 1000)
@@ -78,7 +104,7 @@ test('Only valid recent signed uploads can change a daily snapshot', async () =>
         headers: {
           'X-Time': String(at),
           'X-Signature': createHmac('sha256', secret)
-            .update(at + '.' + raw)
+            .update(at + '.' + body)
             .digest('hex'),
         },
       }),
@@ -86,7 +112,31 @@ test('Only valid recent signed uploads can change a daily snapshot', async () =>
     )
   assert.equal((await sync.fetch(new Request(url), env)).status, 404)
   assert.equal((await put(now - 150)).status, 404)
-  assert.equal((await put(now, raw + ' ')).status, 404)
+  // Tampered body after signing fails HMAC
+  assert.equal(
+    (
+      await sync.fetch(
+        new Request(url, {
+          method: 'POST',
+          body: raw + ' ',
+          headers: {
+            'X-Time': String(now),
+            'X-Signature': createHmac('sha256', secret)
+              .update(now + '.' + raw)
+              .digest('hex'),
+          },
+        }),
+        env,
+      )
+    ).status,
+    404,
+  )
+  // Chunked/omitted Content-Length oversize payload (>1.8MB) must be rejected
+  const huge = JSON.stringify({ day: '2026-12-13', threads: [], pad: 'x'.repeat(1850000) })
+  assert.equal((await put(now, huge)).status, 404)
+  // Malformed JSON with valid HMAC returns 400 cleanly instead of uncaught SyntaxError
+  assert.equal((await put(now, '{bad-json')).status, 400)
+
   const received = await put(now)
   assert.equal(received.status, 204)
   assert.equal(received.headers.get('X-Threadwatch-SHA256'), createHash('sha256').update(raw).digest('hex'))
@@ -94,7 +144,8 @@ test('Only valid recent signed uploads can change a daily snapshot', async () =>
   assert.equal((await put(now - 1)).status, 409)
   assert.equal(writes, 1)
 })
-test('Review endpoint checks browser origin and handles undo', async () => {
+
+test('Review endpoint checks browser origin, exact JSON media type, and handles undo', async () => {
   const url = 'https://board.example/api/threads/review',
     id = 'b'.repeat(24),
     calls = []
@@ -111,19 +162,125 @@ test('Review endpoint checks browser origin and handles undo', async () => {
       }
     },
   }
-  const request = (origin, seen) =>
+  const request = (origin, seen, contentType = 'application/json') =>
     threadwatch(
       new Request(url, {
         method: 'POST',
-        headers: { origin, 'content-type': 'application/json' },
+        headers: { origin, 'content-type': contentType },
         body: JSON.stringify({ id, seen }),
       }),
       db,
       (r, s = 200) => s,
     )
   assert.equal(await request('https://other.example', true), 403)
-  assert.equal(await request('https://board.example', true), 200)
+  assert.equal(await request('https://board.example', true, 'application/json-evil'), 403)
+  assert.equal(await request('https://board.example', true, 'application/json; charset=utf-8'), 200)
   assert.equal(await request('https://board.example', false), 200)
   assert.equal(calls.length, 2)
   assert.match(calls[1][0], /^delete from seen/)
+})
+
+test('Worker enforces cryptographic Access JWT, fail-closed allowlist, single-tenant guard, and explicit local dev', async () => {
+  const { jwksJson, signJwt } = await makeRsaAccessFixture()
+  const nowSec = Math.floor(Date.now() / 1000)
+  const dayJson = JSON.stringify({ day: '2026-12-13', threads: [{ title: 'DEVON_PRIVATE_CANARY_TASK_7308' }] })
+  const db = {
+    prepare() {
+      return {
+        bind() {
+          return { async first() { return { data: dayJson } } }
+        },
+      }
+    },
+    async batch() {
+      return [{ results: [{ day: '2026-12-13', updated: nowSec }] }, { results: [] }]
+    },
+  }
+  const baseEnv = {
+    THREADS: db,
+    ALLOWED_EMAILS: 'devon@example.test',
+    CF_ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com',
+    CF_ACCESS_AUD: 'aud-test-123',
+    CF_ACCESS_JWKS_JSON: jwksJson,
+  }
+  const validJwt = await signJwt({
+    aud: ['aud-test-123'],
+    iss: 'https://team.cloudflareaccess.com',
+    email: 'devon@example.test',
+    exp: nowSec + 300,
+    nbf: nowSec - 10,
+  })
+  const expiredJwt = await signJwt({
+    aud: ['aud-test-123'],
+    iss: 'https://team.cloudflareaccess.com',
+    email: 'devon@example.test',
+    exp: nowSec - 60,
+  })
+  const noneJwt = `${b64url(JSON.stringify({ alg: 'none', kid: 'test-kid-1' }))}.${b64url(
+    JSON.stringify({ aud: ['aud-test-123'], iss: 'https://team.cloudflareaccess.com', email: 'devon@example.test', exp: nowSec + 300 }),
+  )}.sig`
+
+  // A3.1: Empty ALLOWED_EMAILS fails closed even with valid JWT
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request('https://board.example/api/threads', { headers: { 'Cf-Access-Jwt-Assertion': validJwt } }),
+        { ...baseEnv, ALLOWED_EMAILS: '' },
+      )
+    ).status,
+    403,
+  )
+  // A1/A2 single-tenant guardrail: >1 email refused unless explicitly opted in
+  assert.equal(
+    (
+      await worker.fetch(
+        new Request('https://board.example/api/threads', { headers: { 'Cf-Access-Jwt-Assertion': validJwt } }),
+        { ...baseEnv, ALLOWED_EMAILS: 'devon@example.test,aria@example.test' },
+      )
+    ).status,
+    403,
+  )
+  // A3.3: Forged / alg:none / expired / mismatched email header JWTs all rejected
+  for (const [jwt, emailHeader] of [
+    ['not-a-jwt', 'devon@example.test'],
+    [noneJwt, 'devon@example.test'],
+    [expiredJwt, 'devon@example.test'],
+    [validJwt, 'aria@example.test'],
+  ]) {
+    assert.equal(
+      (
+        await worker.fetch(
+          new Request('https://board.example/api/threads', {
+            headers: {
+              'Cf-Access-Jwt-Assertion': jwt,
+              'Cf-Access-Authenticated-User-Email': emailHeader,
+            },
+          }),
+          baseEnv,
+        )
+      ).status,
+      403,
+    )
+  }
+  // A3.4: localhost without ALLOW_LOCAL_DEV=1 fails closed; with ALLOW_LOCAL_DEV=1 succeeds
+  assert.equal((await worker.fetch(new Request('http://127.0.0.1/api/threads'), baseEnv)).status, 403)
+  assert.equal(
+    (await worker.fetch(new Request('http://127.0.0.1/api/threads'), { ...baseEnv, ALLOW_LOCAL_DEV: '1' })).status,
+    200,
+  )
+  // Valid RS256 JWT + allowlisted single email succeeds and `/` redirect has security headers
+  const okRes = await worker.fetch(
+    new Request('https://board.example/api/threads', {
+      headers: { 'Cf-Access-Jwt-Assertion': validJwt, 'Cf-Access-Authenticated-User-Email': 'devon@example.test' },
+    }),
+    baseEnv,
+  )
+  assert.equal(okRes.status, 200)
+  const redir = await worker.fetch(
+    new Request('https://board.example/', { headers: { 'Cf-Access-Jwt-Assertion': validJwt } }),
+    baseEnv,
+  )
+  assert.equal(redir.status, 302)
+  assert.equal(redir.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.equal(redir.headers.get('Cache-Control'), 'no-store')
 })

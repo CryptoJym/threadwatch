@@ -81,25 +81,34 @@ Run a Builder League refresh (uses your authenticated `gh` CLI):
 python3 league.py --once
 ```
 
-Preview the built dashboard locally on `http://127.0.0.1:6195/threads/`:
+Preview the built dashboard immediately with synthetic fixture data (zero Cloudflare account or Wrangler required) on `http://127.0.0.1:6195/threads/`:
 
 ```sh
+npm run preview
+```
+
+Or run against a local Wrangler D1 replica:
+
+```sh
+npx wrangler@latest d1 execute threadwatch --config dist/local.jsonc --local --file=deploy/schema.sql
 npm run dev
 ```
 
-### 4. Deploy to Cloudflare Workers + D1
+### 4. Deploy to Cloudflare Workers + D1 (Single-Owner Mode)
 
-1. Copy `deploy/wrangler.example.jsonc` to `deploy/wrangler.jsonc` and `deploy/wrangler.sync.example.jsonc` to `deploy/wrangler.sync.jsonc`.
-2. Create a D1 database (`npx wrangler d1 create threadwatch`) and apply the schema:
+> **Single-Tenant Notice:** The current standalone schema (`deploy/schema.sql`) is **strictly single-owner**. `deploy/worker.mjs` cryptographically verifies Cloudflare Access JWTs (`CF_ACCESS_TEAM_DOMAIN` + `CF_ACCESS_AUD`) and refuses empty allowlists or multiple emails in `ALLOWED_EMAILS` unless `ALLOW_SHARED_SINGLE_TENANT=1` is explicitly set. For multi-user deployments with isolated per-user boards, see [`docs/MULTIPLAYER_PLAN.md`](docs/MULTIPLAYER_PLAN.md) and [`deploy/schema.multiuser.sql`](deploy/schema.multiuser.sql).
+
+1. Copy `deploy/wrangler.example.jsonc` to `deploy/wrangler.jsonc` and `deploy/wrangler.sync.example.jsonc` to `deploy/wrangler.sync.jsonc`. Fill in your Cloudflare account ID, D1 ID, custom domain behind Cloudflare Access, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, and your single email in `ALLOWED_EMAILS`.
+2. Create a D1 database (`npx wrangler@latest d1 create threadwatch`) and apply the schema:
    ```sh
-   npx wrangler d1 execute threadwatch --config deploy/wrangler.jsonc --remote --file=deploy/schema.sql
+   npx wrangler@latest d1 execute threadwatch --config deploy/wrangler.jsonc --remote --file=deploy/schema.sql
    ```
 3. Set a random HMAC signing secret (`SYNC_KEY`) on the sync Worker and save the same secret to `~/.local/share/threadwatch/key` (`chmod 600`).
-4. Build and deploy both Workers:
+4. Build with your local Wrangler config explicitly (`npm run build` always uses the sanitized example config by default so local IDs never leak into `dist/`) and deploy both Workers:
    ```sh
-   npm run build
-   npx wrangler deploy --config dist/wrangler.jsonc
-   npx wrangler deploy --config deploy/wrangler.sync.jsonc
+   node deploy/build.mjs --config deploy/wrangler.jsonc
+   npx wrangler@latest deploy --config dist/wrangler.jsonc
+   npx wrangler@latest deploy --config deploy/wrangler.sync.jsonc
    ```
 5. Start the background collector and publisher daemons (macOS helper in `deploy/service.py`, or run `sync.py`, `neon.py`, `league.py`, `publish.py` under your preferred supervisor).
 
