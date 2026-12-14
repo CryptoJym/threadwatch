@@ -108,12 +108,26 @@ export function useCabinetSkin() {
     }
   }, [skin])
 
+  useEffect(() => {
+    const sync = (e) => {
+      const next = e?.detail?.skin || readStoredSkin()
+      if (CABINET_SKINS.some((s) => s.id === next)) setSkinState(next)
+    }
+    window.addEventListener('tw-skin', sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('tw-skin', sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
   const setSkin = (next) => {
     if (!CABINET_SKINS.some((s) => s.id === next)) return
     setSkinState(next)
     try {
       localStorage.setItem('tw.cabinetSkin', next)
     } catch {}
+    window.dispatchEvent(new CustomEvent('tw-skin', { detail: { skin: next } }))
   }
 
   return [skin, setSkin]
@@ -278,7 +292,7 @@ export function PodiumStage({ data, scope, stage, player, inspect, simRows = nul
 }
 
 /** Interactive Sprint Race Track + What-If Climb Simulator. */
-export function RaceTrackSimulator({ data, scope, stage, player, inspect, onSimRows }) {
+export function RaceTrackSimulator({ data, scope, stage, player, inspect, onSimRows, awardsXpBonus = true }) {
   const [addPr, setAddPr] = useState(0)
   const [addCommits, setAddCommits] = useState(0)
   const [addDays, setAddDays] = useState(0)
@@ -292,24 +306,22 @@ export function RaceTrackSimulator({ data, scope, stage, player, inspect, onSimR
   )
 
   useEffect(() => {
+    setAddPr(0)
+    setAddCommits(0)
+    setAddDays(0)
+    setFocusedKey('')
+  }, [scope, data])
+
+  useEffect(() => {
     onSimRows?.(sim ? sim.rows : null)
   }, [sim, onSimRows])
 
-  if (!base.rows.length || !base.me) return null
-
   const activeRows = sim ? sim.rows : base.rows
   const simMe = sim ? sim.me : base.me
-  const myRankBefore = base.me.rank
-  const myRankAfter = sim ? simMe.simRank : base.me.rank
-  const myPtsBefore = base.me.points
-  const myPtsAfter = sim ? simMe.simPoints : base.me.points
-  const rankDelta = myRankBefore - myRankAfter
-  const xpDelta = sim ? sim.bonusAfter - sim.bonusBefore : 0
-  const maxAddDays = Math.max(0, 7 - base.me.days)
-  const name = playerName(player, base.me.login)
 
-  // Show top 6 + me (deduped) on track so markers stay crisp & never crowd
+  // Always run hooks before conditional return (React Rules of Hooks)
   const trackRows = useMemo(() => {
+    if (!activeRows.length) return []
     const picked = new Map()
     for (const r of activeRows.slice(0, 7)) picked.set(r.key, r)
     if (simMe) picked.set(simMe.key, simMe)
@@ -319,6 +331,18 @@ export function RaceTrackSimulator({ data, scope, stage, player, inspect, onSimR
       return pa - pb
     })
   }, [activeRows, simMe, isDirty])
+
+  if (!base.rows.length || !base.me) return null
+
+  const myRankBefore = base.me.rank
+  const myRankAfter = sim ? simMe.simRank : base.me.rank
+  const myPtsBefore = base.me.points
+  const myPtsAfter = sim ? simMe.simPoints : base.me.points
+  const ptsDelta = myPtsAfter - myPtsBefore
+  const rankDelta = myRankBefore - myRankAfter
+  const xpDelta = sim ? sim.bonusAfter - sim.bonusBefore : 0
+  const maxAddDays = Math.max(0, 7 - base.me.days)
+  const name = playerName(player, base.me.login)
 
   const inspected = activeRows.find((r) => r.key === focusedKey) || simMe
 
@@ -343,9 +367,10 @@ export function RaceTrackSimulator({ data, scope, stage, player, inspect, onSimR
                 #{myRankBefore} <ArrowRight size={12} weight="bold" /> #{myRankAfter}
               </span>
               <span className="deltaPts">
-                +{(myPtsAfter - myPtsBefore).toFixed(1)} pts
+                {ptsDelta >= 0 ? '+' : ''}
+                {ptsDelta.toFixed(1)} pts
               </span>
-              {xpDelta > 0 && <span className="deltaXp">+{xpDelta} XP bonus</span>}
+              {awardsXpBonus && xpDelta > 0 && <span className="deltaXp">+{xpDelta} XP bonus</span>}
             </>
           ) : (
             <span>
@@ -596,7 +621,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'streak',
         name: 'Streak Igniter',
         glyph: `${streak}D`,
-        accent: '#ff6b3d',
+        accent: 'var(--badge-streak)',
         unlocked: streak >= 3,
         progress: Math.min(streak, 3),
         target: 3,
@@ -607,7 +632,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'podium',
         name: 'Podium Finisher',
         glyph: myRank <= 3 ? `#${myRank}` : 'TOP3',
-        accent: '#f5b82e',
+        accent: 'var(--badge-podium)',
         unlocked: Boolean(r.me && myRank <= 3),
         progress: r.me && myRank <= 3 ? 1 : 0,
         target: 1,
@@ -618,7 +643,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'closer',
         name: 'PR Closer',
         glyph: 'PR',
-        accent: '#34e5a4',
+        accent: 'var(--badge-mint)',
         unlocked: myPrs >= 3,
         progress: Math.min(myPrs, 3),
         target: 3,
@@ -629,7 +654,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'sniper',
         name: 'Leverage Sniper',
         glyph: `${highLev}%`,
-        accent: '#4ce0ff',
+        accent: 'var(--badge-cyan)',
         unlocked: highLev >= 70,
         progress: Math.min(highLev, 70),
         target: 70,
@@ -640,7 +665,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'forger',
         name: 'Forge Shipper',
         glyph: 'IMP',
-        accent: '#f5a623',
+        accent: 'var(--badge-amber)',
         unlocked: improvements >= 2,
         progress: Math.min(improvements, 2),
         target: 2,
@@ -651,7 +676,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'zero',
         name: 'Zero Queue',
         glyph: 'CLR',
-        accent: '#34e5a4',
+        accent: 'var(--badge-mint)',
         unlocked: queueCount === 0,
         progress: queueCount === 0 ? 1 : 0,
         target: 1,
@@ -662,7 +687,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'rig',
         name: 'Multi-Rig Sync',
         glyph: `${devices}X`,
-        accent: '#5ea4ff',
+        accent: 'var(--badge-cobalt)',
         unlocked: devices >= 2,
         progress: Math.min(devices, 2),
         target: 2,
@@ -673,7 +698,7 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
         id: 'overdrive',
         name: 'XP Overdrive',
         glyph: 'XP',
-        accent: '#ff8a3d',
+        accent: 'var(--badge-fire)',
         unlocked: s.xp >= 100,
         progress: Math.min(s.xp, 100),
         target: 100,
@@ -731,7 +756,9 @@ export function BadgeCabinet({ doc, leagueData, scope = 'public', manager, queue
 
 /** Daily Quest Deck & Momentum Multiplier Strip on Overview. */
 export function DailyQuestDeck({ doc, rows, queue, manager, leagueData, onNav, onOpenFirstReview }) {
-  const s = totals(rows || [])
+  const safeQueue = Array.isArray(queue) ? queue : []
+  const seenCount = Array.isArray(doc?.seen) ? doc.seen.length : 0
+  const s = totals(Array.isArray(rows) ? rows : [])
   const streak = doc?.player?.streak || 0
   const highLev = Math.round(
     100 *
@@ -753,11 +780,16 @@ export function DailyQuestDeck({ doc, rows, queue, manager, leagueData, onNav, o
   const quests = [
     {
       id: 'review',
-      title: queue.length ? `Clear ${queue.length} review ${queue.length === 1 ? 'item' : 'items'}` : 'Review queue cleared',
-      done: queue.length === 0,
-      pct: queue.length === 0 ? 100 : Math.max(15, Math.round((doc.seen.length / (doc.seen.length + queue.length)) * 100)),
-      meta: queue.length === 0 ? 'All caught up' : 'Tap to inspect',
-      action: () => (queue.length && onOpenFirstReview ? onOpenFirstReview(queue[0]) : onNav('Review')),
+      title: safeQueue.length
+        ? `Clear ${safeQueue.length} review ${safeQueue.length === 1 ? 'item' : 'items'}`
+        : 'Review queue cleared',
+      done: safeQueue.length === 0,
+      pct:
+        safeQueue.length === 0
+          ? 100
+          : Math.max(15, Math.round((seenCount / Math.max(1, seenCount + safeQueue.length)) * 100)),
+      meta: safeQueue.length === 0 ? 'All caught up' : 'Tap to inspect',
+      action: () => (safeQueue.length && onOpenFirstReview ? onOpenFirstReview(safeQueue[0]) : onNav?.('Review')),
     },
     {
       id: 'focus',
@@ -765,7 +797,7 @@ export function DailyQuestDeck({ doc, rows, queue, manager, leagueData, onNav, o
       done: highLev >= 70,
       pct: Math.min(100, Math.round((highLev / 70) * 100)),
       meta: `${highLev}% / 70%`,
-      action: () => onNav('Focus'),
+      action: () => onNav?.('Focus'),
     },
     {
       id: 'improvements',
@@ -773,15 +805,23 @@ export function DailyQuestDeck({ doc, rows, queue, manager, leagueData, onNav, o
       done: impCount >= 2,
       pct: Math.min(100, Math.round((impCount / 2) * 100)),
       meta: `${impCount} / 2 logged`,
-      action: () => onNav('Focus'),
+      action: () => onNav?.('Focus'),
     },
     {
       id: 'league',
-      title: r.next ? `Close gap on @${r.next.login}` : 'Defend #1 League Crown',
+      title: r.next
+        ? `Close gap on @${r.next.login}`
+        : r.me
+          ? 'Defend #1 League Crown'
+          : 'Join Builder League standings',
       done: Boolean(r.me && !r.next),
       pct: r.me ? Math.min(100, Math.round(r.me.points)) : 0,
-      meta: r.next ? `${(r.next.points - r.me.points).toFixed(1)} pts gap` : r.me ? `#1 · ${r.me.points.toFixed(1)} pts` : 'Open League',
-      action: () => onNav('League'),
+      meta: r.next
+        ? `${(r.next.points - r.me.points).toFixed(1)} pts gap`
+        : r.me
+          ? `#1 · ${r.me.points.toFixed(1)} pts`
+          : 'Open League',
+      action: () => onNav?.('League'),
     },
   ]
 

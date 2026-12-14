@@ -31,10 +31,20 @@
   --accent-ink: #140f05;
   --mint: #34e5a4;
   --mint-soft: rgba(52, 229, 164, 0.15);
+  --mint-ink: #061b12;
   --hazard: #ff5b37;
   --hazard-soft: rgba(255, 91, 55, 0.16);
+  --hazard-ink: #140804;
   --cobalt: #5ea8ff;
   --cobalt-soft: rgba(94, 168, 255, 0.16);
+  --gold-ink: #f5b82e;
+  --badge-streak: #ff6b3d;
+  --badge-podium: #f5b82e;
+  --badge-mint: #34e5a4;
+  --badge-cyan: #4ce0ff;
+  --badge-amber: #f5a623;
+  --badge-cobalt: #5ea8ff;
+  --badge-fire: #ff8a3d;
   --paper: #0f1216;
   --hero-bg: #131820;
   --hero-glow-1: rgba(245, 166, 35, 0.18);
@@ -68,10 +78,20 @@
   --accent-ink: #061524;
   --mint: #4df2b2;
   --mint-soft: rgba(77, 242, 178, 0.15);
+  --mint-ink: #041b13;
   --hazard: #ff7847;
   --hazard-soft: rgba(255, 120, 71, 0.17);
+  --hazard-ink: #170804;
   --cobalt: #8fc1ff;
   --cobalt-soft: rgba(143, 193, 255, 0.17);
+  --gold-ink: #ffd15c;
+  --badge-streak: #ff7847;
+  --badge-podium: #ffd15c;
+  --badge-mint: #4df2b2;
+  --badge-cyan: #4ce0ff;
+  --badge-amber: #ffc247;
+  --badge-cobalt: #8fc1ff;
+  --badge-fire: #ff8c59;
   --paper: #0a1424;
   --hero-bg: #0c192e;
   --hero-glow-1: rgba(76, 224, 255, 0.2);
@@ -99,12 +119,22 @@
   --accent: #c9341a;
   --accent-soft: rgba(201, 52, 26, 0.12);
   --accent-ink: #fffaf2;
-  --mint: #0d7d56;
-  --mint-soft: rgba(13, 125, 86, 0.13);
-  --hazard: #c9341a;
-  --hazard-soft: rgba(201, 52, 26, 0.13);
+  --mint: #0a6b49;
+  --mint-soft: rgba(10, 107, 73, 0.13);
+  --mint-ink: #fffaf2;
+  --hazard: #c43018;
+  --hazard-soft: rgba(196, 48, 24, 0.13);
+  --hazard-ink: #fffaf2;
   --cobalt: #1d4ed8;
   --cobalt-soft: rgba(29, 78, 216, 0.12);
+  --gold-ink: #8a5200;
+  --badge-streak: #b83214;
+  --badge-podium: #8a5200;
+  --badge-mint: #0a6b49;
+  --badge-cyan: #0d5c7a;
+  --badge-amber: #944f00;
+  --badge-cobalt: #1d4ed8;
+  --badge-fire: #b53810;
   --paper: #f3ecde;
   --hero-bg: #1c1915;
   --hero-glow-1: rgba(230, 82, 46, 0.24);
@@ -134,10 +164,20 @@
   --accent-ink: #0a1608;
   --mint: #4ae6a8;
   --mint-soft: rgba(74, 230, 168, 0.16);
+  --mint-ink: #051b11;
   --hazard: #ff6b4a;
   --hazard-soft: rgba(255, 107, 74, 0.16);
+  --hazard-ink: #170804;
   --cobalt: #62c5ff;
   --cobalt-soft: rgba(98, 197, 255, 0.16);
+  --gold-ink: #f2c85b;
+  --badge-streak: #ff7a52;
+  --badge-podium: #f2c85b;
+  --badge-mint: #4ae6a8;
+  --badge-cyan: #62c5ff;
+  --badge-amber: #f2b94b;
+  --badge-cobalt: #78b9ff;
+  --badge-fire: #ff8a47;
   --paper: #0b1411;
   --hero-bg: #0e1915;
   --hero-glow-1: rgba(184, 255, 87, 0.18);
@@ -815,7 +855,7 @@ header .skinDeck .skinChip {
 
 .questCard.cleared .questDot {
   background: var(--mint);
-  color: var(--hero-bg);
+  color: var(--mint-ink);
 }
 
 .questCardTop b {
@@ -1539,7 +1579,7 @@ header .skinDeck .skinChip {
 
 .simTag {
   background: var(--hazard);
-  color: #fff;
+  color: var(--hazard-ink);
   border: 1px solid var(--hazard);
 }
 
@@ -1593,7 +1633,7 @@ header .skinDeck .skinChip {
 
 .podiumPillar.slot-1 {
   padding-top: 22px;
-  border-color: #f5b82e;
+  border-color: var(--gold-ink);
   background: linear-gradient(180deg, rgba(245, 184, 46, 0.14) 0%, var(--surface-2) 60%);
 }
 
@@ -1622,7 +1662,7 @@ header .skinDeck .skinChip {
   font-weight: 700;
   letter-spacing: 0.08em;
   background: var(--mint);
-  color: var(--hero-bg);
+  color: var(--mint-ink);
   padding: 2px 7px;
   border-radius: 4px;
 }
@@ -1712,7 +1752,7 @@ header .skinDeck .skinChip {
 
 .podiumPillar.slot-1 .podiumPts {
   font-size: 36px;
-  color: #f5b82e;
+  color: var(--gold-ink);
 }
 
 .podiumUnit {
@@ -2367,7 +2407,7 @@ header .skinDeck .skinChip {
 
 .calendar .cross {
   background: var(--mint);
-  color: var(--hero-bg);
+  color: var(--mint-ink);
 }
 
 .calendar .code {
@@ -2792,5 +2832,8 @@ dialog::backdrop {
   .sparkRing i {
     transition: none !important;
     animation: none !important;
+  }
+  .sparkRing {
+    display: none !important;
   }
 }

@@ -61,8 +61,8 @@ export function nextTarget(data, scope) {
 }
 
 /**
- * Pure interactive what-if standings simulator using the exact daily judge pairwise rules.
- * Never mutates the official league snapshot.
+ * Pure interactive what-if standings simulator using the exact daily judge pairwise integer-unit rules
+ * (matching deploy/league-engine.mjs and league.py). Never mutates the official league snapshot.
  */
 export function simulateStandings(data, scope, { addPr = 0, addCommits = 0, addDays = 0 } = {}) {
   const { rows, me } = race(data, scope)
@@ -70,47 +70,71 @@ export function simulateStandings(data, scope, { addPr = 0, addCommits = 0, addD
   const judge = data?.judge || { merges: 50, commits: 30, days: 20 }
   const weights = [Number(judge.merges || 0), Number(judge.commits || 0), Number(judge.days || 0)]
   const weightSum = weights.reduce((a, b) => a + b, 0) || 100
-  const adjusted = rows.map((r) => {
-    if (!r.me) return { ...r, simPr: r.pr, simCount: r.count, simDays: r.days }
+  const peers = Math.max(1, rows.length - 1)
+
+  const scoreGroup = (entries, getVals) => {
+    return entries.map((r, i) => {
+      const vals = getVals(r)
+      if (!vals.some(Boolean)) return { units: 0, points: 0 }
+      if (entries.length === 1) return { units: weightSum * 2, points: 100 }
+      let units = 0
+      for (let m = 0; m < 3; m++) {
+        let doubleWins = 0
+        for (let j = 0; j < entries.length; j++) {
+          if (i === j) continue
+          const pv = getVals(entries[j])[m]
+          if (vals[m] > pv) doubleWins += 2
+          else if (vals[m] === pv) doubleWins += 1
+        }
+        units += weights[m] * doubleWins
+      }
+      const points = Math.round(((units / (2 * peers * weightSum)) * 100) * 10) / 10
+      return { units, points }
+    })
+  }
+
+  const baseScores = scoreGroup(rows, (r) => [r.pr, r.count, r.days])
+  const adjusted = rows.map((r, idx) => {
+    const baseUnits = baseScores[idx].units
+    if (!r.me) {
+      return { ...r, baseUnits, simPr: r.pr, simCount: r.count, simDays: r.days }
+    }
+    const nextPr = Math.max(0, r.pr + addPr)
+    const nextCount = Math.max(0, r.count + addCommits)
+    const minActiveDay = addPr > 0 || addCommits > 0 ? Math.max(1, r.days) : r.days
+    const nextDays = Math.min(7, Math.max(minActiveDay, r.days + addDays))
     return {
       ...r,
-      simPr: Math.max(0, r.pr + addPr),
-      simCount: Math.max(0, r.count + addCommits),
-      simDays: Math.min(7, Math.max(0, r.days + addDays)),
+      baseUnits,
+      simPr: nextPr,
+      simCount: nextCount,
+      simDays: nextDays,
     }
   })
-  const peers = Math.max(1, adjusted.length - 1)
-  const scored = adjusted.map((r, i) => {
-    const vals = [r.simPr, r.simCount, r.simDays]
-    if (!vals.some(Boolean)) return { ...r, simPoints: 0 }
-    if (adjusted.length === 1) return { ...r, simPoints: 100 }
-    let totalScore = 0
-    for (let m = 0; m < 3; m++) {
-      let wins = 0
-      for (let j = 0; j < adjusted.length; j++) {
-        if (i === j) continue
-        const pv = m === 0 ? adjusted[j].simPr : m === 1 ? adjusted[j].simCount : adjusted[j].simDays
-        if (vals[m] > pv) wins += 1
-        else if (vals[m] === pv) wins += 0.5
-      }
-      totalScore += (weights[m] / weightSum) * (wins / peers) * 100
-    }
-    return { ...r, simPoints: Math.round(totalScore * 10) / 10 }
-  })
+
+  const simScores = scoreGroup(adjusted, (r) => [r.simPr, r.simCount, r.simDays])
+  const scored = adjusted.map((r, i) => ({
+    ...r,
+    simUnits: simScores[i].units,
+    simPoints: simScores[i].points,
+  }))
   const ranked = scored
     .map((r) => ({
       ...r,
-      simRank: 1 + scored.filter((other) => other.simPoints > r.simPoints).length,
+      baseRank: 1 + scored.filter((other) => other.baseUnits > r.baseUnits).length,
+      simRank: 1 + scored.filter((other) => other.simUnits > r.simUnits).length,
     }))
-    .sort((a, b) => b.simPoints - a.simPoints || a.login.localeCompare(b.login))
+    .sort(
+      (a, b) =>
+        b.simUnits - a.simUnits ||
+        String(a.login || a.key || '').localeCompare(String(b.login || b.key || '')),
+    )
   const simMe = ranked.find((r) => r.me) || null
-  const origMe = rows.find((r) => r.me) || null
-  const overtaken =
-    origMe && simMe
-      ? ranked.filter((r) => !r.me && r.rank < origMe.rank && r.simRank > simMe.simRank)
-      : []
-  const outrankedBefore = origMe ? rows.filter((r) => !r.me && r.points < origMe.points).length : 0
-  const outrankedAfter = simMe ? ranked.filter((r) => !r.me && r.simPoints < simMe.simPoints).length : 0
+  const overtaken = simMe
+    ? ranked.filter((r) => !r.me && r.baseRank < simMe.baseRank && r.simRank > simMe.simRank)
+    : []
+  const outrankedBefore = simMe ? ranked.filter((r) => !r.me && r.baseUnits < simMe.baseUnits).length : 0
+  const outrankedAfter = simMe ? ranked.filter((r) => !r.me && r.simUnits < simMe.simUnits).length : 0
   return {
     rows: ranked,
     me: simMe,

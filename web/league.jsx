@@ -601,6 +601,7 @@ export function League({
             player={doc.player}
             inspect={inspect}
             onSimRows={setSimRows}
+            awardsXpBonus={effectiveScope === 'public' && (!multiUser || !activeLeague || activeLeague.visibility === 'global')}
           />
         </>
       )}

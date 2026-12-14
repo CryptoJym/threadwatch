@@ -769,8 +769,10 @@ function PublicProfilePage({ login }) {
   )
 }
 
-function AuthGate({ onDevLogin, busy, error, redirectTo = '/threads/' }) {
-  const [skin, setSkin] = useCabinetSkin()
+function AuthGate({ onDevLogin, busy, error, redirectTo = '/threads/', skin, onSkinChange }) {
+  const [localSkin, setLocalSkin] = useCabinetSkin()
+  const activeSkin = skin ?? localSkin
+  const handleSkin = onSkinChange || setLocalSkin
   const oauthHref =
     '/api/v1/auth/github/start' + (redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : '')
   return (
@@ -780,7 +782,7 @@ function AuthGate({ onDevLogin, busy, error, redirectTo = '/threads/' }) {
           <img width="28" src="/threads/mark.svg" alt="" />
           Threadwatch Multi-User
         </div>
-        <SkinSwitcher skin={skin} onChange={setSkin} />
+        <SkinSwitcher skin={activeSkin} onChange={handleSkin} />
       </div>
       <h1>Personal focus &amp; competitive builder leagues</h1>
       <p>
@@ -1244,9 +1246,15 @@ function App() {
         const data = await response.json()
         if (!controller.signal.aborted) {
           if (data.timezone) setZone(data.timezone)
-          if (mode !== 'v1' && data.manager?.scorecard?.weights && !localStorage.getItem('tw.selfMetrics')) {
-            const norm = normalizeWeights(data.manager.scorecard.weights)
-            setSelfWeights(norm)
+          if (mode !== 'v1' && data.manager?.scorecard?.weights) {
+            let hasStored = false
+            try {
+              hasStored = Boolean(localStorage.getItem('tw.selfMetrics'))
+            } catch {}
+            if (!hasStored) {
+              const norm = normalizeWeights(data.manager.scorecard.weights)
+              setSelfWeights(norm)
+            }
           }
           setDoc(data)
           fail('')
@@ -1516,7 +1524,16 @@ function App() {
 
   if (apiMode === 'unauth') {
     const targetRedirect = location.pathname + location.search + location.hash
-    return <AuthGate onDevLogin={devLogin} busy={busy} error={error} redirectTo={targetRedirect} />
+    return (
+      <AuthGate
+        onDevLogin={devLogin}
+        busy={busy}
+        error={error}
+        redirectTo={targetRedirect}
+        skin={skin}
+        onSkinChange={setSkin}
+      />
+    )
   }
   if (!doc)
     return (

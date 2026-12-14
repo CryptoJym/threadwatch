@@ -59,4 +59,45 @@ test('simulateStandings computes live rank climbs, overtaken rivals, and XP bonu
   // Original snapshot must remain untouched
   assert.equal(race(data, 'public').me.pr, 2)
   assert.equal(race(data, 'public').me.rank, 3)
+
+  // Missing login tie-break safety & zero-activity +1 PR implies >= 1 active day
+  const minimal = {
+    judge: { merges: 52, commits: 31, days: 17 },
+    rows: {
+      public: { merges: [0, 0, 0, 0, 0, 0, 0], commits: [0, 0, 0, 0, 0, 0, 0] },
+      peer: { merges: [0, 0, 0, 0, 0, 0, 0], commits: [0, 0, 0, 0, 0, 0, 0] },
+    },
+    boards: {
+      public: [
+        { key: 'public', rank: 1, points: 0, me: true },
+        { key: 'peer', rank: 1, points: 0 },
+      ],
+    },
+  }
+  const zeroSim = simulateStandings(minimal, 'public', { addPr: 1 })
+  assert.equal(zeroSim.me.simPr, 1)
+  assert.equal(zeroSim.me.simDays, 1)
+  assert.equal(zeroSim.me.simRank, 1)
+
+  // Exact integer units ranking (no false 1-decimal tie at 46.7 pts)
+  const twelveRows = {}
+  const twelveBoard = []
+  const specs = [
+    ['p0', 10, 40, 7], ['p1', 9, 35, 7], ['p2', 8, 30, 6], ['p3', 7, 25, 6],
+    ['p4', 6, 20, 5], ['public', 5, 19, 4], ['p6', 5, 18, 5], ['p7', 4, 15, 4],
+    ['p8', 3, 12, 3], ['p9', 2, 8, 2], ['p10', 1, 4, 1], ['p11', 0, 1, 1],
+  ]
+  for (const [k, pr, c, d] of specs) {
+    twelveRows[k] = mk(k, pr, c, d)
+    twelveBoard.push({ key: k, rank: 1, points: 0, me: k === 'public' })
+  }
+  const exactSim = simulateStandings(
+    { judge: { merges: 52, commits: 31, days: 17 }, rows: twelveRows, boards: { public: twelveBoard } },
+    'public',
+    { addPr: 0, addCommits: 0, addDays: 0 },
+  )
+  const meRow = exactSim.rows.find((r) => r.key === 'public')
+  const p6Row = exactSim.rows.find((r) => r.key === 'p6')
+  assert.notEqual(meRow.simUnits, p6Row.simUnits)
+  assert.notEqual(meRow.simRank, p6Row.simRank)
 })
