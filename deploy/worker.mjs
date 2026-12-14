@@ -57,8 +57,12 @@ function decodeJwtPart(part) {
 
 async function loadJwks(env, teamOrigin) {
   if (env.CF_ACCESS_JWKS_JSON) {
-    const parsed = JSON.parse(env.CF_ACCESS_JWKS_JSON)
-    return Array.isArray(parsed.keys) ? parsed.keys : []
+    try {
+      const parsed = JSON.parse(env.CF_ACCESS_JWKS_JSON)
+      return Array.isArray(parsed?.keys) ? parsed.keys : []
+    } catch {
+      return []
+    }
   }
   const cached = jwksCache.get(teamOrigin)
   if (cached && Date.now() - cached.at < JWKS_TTL_MS) return cached.keys

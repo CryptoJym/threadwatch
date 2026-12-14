@@ -20,24 +20,26 @@ await copyFile('deploy/board-api.mjs', join(out, 'board-api.mjs'))
 const config = JSON.parse(await readFile(wranglerSource, 'utf8'))
 await writeFile(join(out, 'wrangler.jsonc'), JSON.stringify(config, null, 2))
 
-// Scrub all deployment-specific IDs and allowlists from local dev config; opt into local-dev auth bypass ONLY here.
+// Build local.jsonc from an explicit allowlist so custom --config keys or database names never leak.
 const local = {
-  ...config,
+  $schema: config.$schema,
   name: 'threadwatch-local',
+  compatibility_date: config.compatibility_date,
   workers_dev: false,
+  preview_urls: false,
+  main: config.main || 'worker.mjs',
+  assets: config.assets,
   vars: {
     ALLOW_LOCAL_DEV: '1',
   },
   d1_databases: Array.isArray(config.d1_databases)
     ? config.d1_databases.map((db) => ({
         binding: db.binding,
-        database_name: db.database_name || 'threadwatch-local',
+        database_name: 'threadwatch-local',
         database_id: 'local-dev-only',
       }))
     : [],
 }
-delete local.routes
-delete local.account_id
 await writeFile(join(out, 'local.jsonc'), JSON.stringify(local, null, 2))
 
 await cp('web/assets', dest, { recursive: true })

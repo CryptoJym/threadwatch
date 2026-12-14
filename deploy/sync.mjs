@@ -14,11 +14,34 @@ export default {
     if (contentLengthHeader !== null && !(Number(contentLengthHeader) <= MAX_PAYLOAD_BYTES)) {
       return missing()
     }
-    const raw = await request.text()
+    // Stream-bound body reads so chunked uploads exceeding MAX_PAYLOAD_BYTES fail without unbounded buffering.
+    let rawBytes
+    if (request.body && typeof request.body.getReader === 'function') {
+      const reader = request.body.getReader()
+      const chunks = []
+      let total = 0
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        total += value.byteLength
+        if (total > MAX_PAYLOAD_BYTES) {
+          await reader.cancel().catch(() => {})
+          return missing()
+        }
+        chunks.push(value)
+      }
+      rawBytes = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) {
+        rawBytes.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+    } else {
+      rawBytes = new Uint8Array(await request.arrayBuffer())
+      if (rawBytes.byteLength > MAX_PAYLOAD_BYTES) return missing()
+    }
     const enc = new TextEncoder()
-    const rawBytes = enc.encode(raw)
-    // Enforce byte limit on actual decoded payload even when Content-Length is omitted (chunked transfer).
-    if (rawBytes.byteLength > MAX_PAYLOAD_BYTES) return missing()
+    const raw = new TextDecoder().decode(rawBytes)
 
     const key = await crypto.subtle.importKey(
       'raw',
