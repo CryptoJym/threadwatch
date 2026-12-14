@@ -1,4 +1,5 @@
 import { readFile, writeFile, cp, mkdir, copyFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
@@ -16,6 +17,9 @@ const dest = join(out, 'public/threads')
 await mkdir(dest, { recursive: true })
 await copyFile('deploy/worker.mjs', join(out, 'worker.mjs'))
 await copyFile('deploy/board-api.mjs', join(out, 'board-api.mjs'))
+for (const mod of ['deploy/api-v1.mjs', 'deploy/league-engine.mjs']) {
+  if (existsSync(mod)) await copyFile(mod, join(out, mod.replace('deploy/', '')))
+}
 
 const config = JSON.parse(await readFile(wranglerSource, 'utf8'))
 await writeFile(join(out, 'wrangler.jsonc'), JSON.stringify(config, null, 2))
@@ -62,7 +66,7 @@ const js = await build({
   jsx: 'automatic',
 })
 const sheet = Buffer.concat(
-  await Promise.all(['web/threadwatch.css', 'web/league.css', 'web/history.css'].map((p) => readFile(p))),
+  await Promise.all(['web/threadwatch.css', 'web/league.css', 'web/history.css', 'web/manager.css'].map((p) => readFile(p))),
 )
 const script = js.outputFiles[0].contents
 const hash = createHash('sha256').update(sheet).update(script).digest('hex').slice(0, 10)

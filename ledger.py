@@ -41,6 +41,73 @@ def connect():
     return db
 
 
+MANAGER_TABLES = (
+    """create table if not exists manager_state(
+        id integer primary key check (id = 1),
+        conversation_id text,
+        cycle_count integer not null default 0,
+        last_run_at integer,
+        state_summary text not null default ''
+    )""",
+    """create table if not exists buckets(
+        id text primary key,
+        name text not null,
+        description text not null default '',
+        high_leverage integer not null default 1,
+        target_share real not null default 0.0
+    )""",
+    """create table if not exists project_registry(
+        project_key text primary key,
+        company text not null,
+        project text not null,
+        bucket_id text not null,
+        status text not null default 'advancing',
+        momentum integer not null default 50,
+        summary text not null default '',
+        blockers_json text not null default '[]',
+        trajectory text not null default '',
+        last_day text not null,
+        updated_at integer not null
+    )""",
+    """create table if not exists daily_improvements(
+        id text primary key,
+        day text not null,
+        company text not null,
+        project text not null,
+        bucket_id text not null,
+        title text not null,
+        detail text not null,
+        category text not null,
+        impact text not null,
+        proof_uid text not null,
+        proof_ts integer not null
+    )""",
+    "create index if not exists daily_improvements_day on daily_improvements(day)",
+    "create index if not exists project_registry_day on project_registry(last_day)",
+    """create table if not exists daily_scorecards(
+        day text primary key,
+        efficiency integer not null,
+        quality integer not null,
+        focus integer not null,
+        composite integer not null,
+        bucket_breakdown_json text not null,
+        what_moved_needle_json text not null,
+        friction_notes_json text not null,
+        next_focus_json text not null,
+        rationale text not null,
+        model text not null,
+        effort text not null,
+        source text not null,
+        evaluated_at integer not null
+    )""",
+)
+
+
+def ensure_manager_tables(db):
+    for stmt in MANAGER_TABLES:
+        db.execute(stmt)
+
+
 def init():
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     with closing(connect()) as db:
@@ -56,6 +123,8 @@ def init():
         create table if not exists receipts(at int, model, effort, count int, secs real, error);
         create table if not exists published(day primary key, hash, at int);
         """)
+        with db:
+            ensure_manager_tables(db)
 
 
 def accept(packet, host):

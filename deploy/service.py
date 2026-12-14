@@ -28,6 +28,7 @@ for role in sys.argv[2:]:
         "local": ["sync.py", "local"],
         "edge": ["sync.py", "edge"],
         "neon": ["neon.py"],
+        "manager": ["manager.py"],
         "league": ["league.py"],
         "history": ["neon.py", "history"],
         "publish": ["publish.py"],

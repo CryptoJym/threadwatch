@@ -13,6 +13,12 @@ import {
   Mountains,
   FlagCheckered,
   Question,
+  Globe,
+  Lock,
+  Plus,
+  UsersThree,
+  Copy,
+  ArrowsClockwise,
 } from '@phosphor-icons/react'
 import { avatar, skins, race, perDay, nextTarget } from './levels.mjs'
 import { dateLabel, timeLabel, zoneShort, format, ago } from './model.mjs'
@@ -229,7 +235,8 @@ function Hero({ player, info }) {
   )
 }
 
-function Switch({ scope, change }) {
+function Switch({ scope, change, hasFull }) {
+  if (!hasFull) return null
   return (
     <div className="leagueSwitch" aria-label="GitHub activity included">
       {['public', 'full'].map((k) => (
@@ -243,6 +250,8 @@ function Switch({ scope, change }) {
 
 function RankCard({ data, scope, change, info }) {
   const { me, rows, next } = race(data, scope)
+  if (!me) return null
+  const hasFull = Boolean(data?.boards?.full?.length)
   return (
     <section className="box rankCard">
       <div className="raceLine">
@@ -254,7 +263,7 @@ function RankCard({ data, scope, change, info }) {
           <Question size={20} />
         </button>
       </div>
-      <Switch scope={scope} change={change} />
+      <Switch scope={scope} change={change} hasFull={hasFull} />
       <div className="rankNumber">
         <strong>#{me.rank}</strong>
         <span>of {rows.length}</span>
@@ -278,9 +287,9 @@ function RankCard({ data, scope, change, info }) {
         ))}
       </div>
       <small>
-        {scope === 'full'
+        {scope === 'full' && hasFull
           ? 'Your private and public totals vs. public peer data.'
-          : 'Public GitHub activity for every account.'}
+          : 'Server-verified public GitHub activity for every builder.'}
       </small>
     </section>
   )
@@ -293,6 +302,19 @@ function Scorecard({ data, scope, info }) {
   const opponent = next || rows.find((r) => !r.me)
   const [picked, select] = useState('')
   const rival = rows.find((r) => r.key === picked) || opponent
+  if (!me || !rival) {
+    return (
+      <section className="box matchup">
+        <div className="raceLine">
+          <h2>
+            <FlagCheckered weight="duotone" />
+            Head to head
+          </h2>
+        </div>
+        <p className="rankDescription">Invite another builder to compare PRs, commits, and active days head to head.</p>
+      </section>
+    )
+  }
   return (
     <section className="box matchup">
       <div className="raceLine">
@@ -431,11 +453,20 @@ function Ladder({ data, scope, stage, player, inspect }) {
                 <span className="monogram">{r.login.slice(0, 2).toUpperCase()}</span>
               )}
               <span>
-                <b>{r.me ? name : r.login}</b>
+                <b>
+                  {r.me ? name : r.display_name || r.login}
+                  {r.coop && (
+                    <span className="coopBadge" title="Opt-in collector telemetry (aggregate only)">
+                      {format(r.coop.work_xp || 0)} XP · {r.coop.streak || 0}d
+                    </span>
+                  )}
+                </b>
                 <small>
                   {r.me
                     ? 'You · ' + (scope === 'full' ? 'All repos' : 'Public')
-                    : r.origins.map((o) => projectName(o.project)).join(' · ')}
+                    : r.member || r.is_member
+                      ? 'Joined builder · @' + r.login
+                      : r.origins.map((o) => projectName(o.project)).join(' · ') || '@' + r.login}
                 </small>
               </span>
             </span>
@@ -456,16 +487,133 @@ function Ladder({ data, scope, stage, player, inspect }) {
   )
 }
 
-export function League({ doc, inspect, info, onXP, live }) {
+export function League({
+  doc,
+  inspect,
+  info,
+  onXP,
+  live,
+  multiUser = false,
+  leagues = [],
+  activeLeague = null,
+  activeStandings = null,
+  cohort = 'all',
+  onSelectLeague,
+  onChangeCohort,
+  onOpenRoomModal,
+  onToggleCoop,
+  onRotateInvite,
+  onRefreshLeague,
+  rotatedInviteCode = '',
+}) {
   const [scope, set] = useState('public')
-  const data = doc.league
+  const [copied, setCopied] = useState(false)
+  const data = activeStandings || doc.league
   if (!doc.player) return <section className="box empty">This date predates avatar tracking.</section>
+  const effectiveScope = scope === 'full' && !data?.boards?.full?.length ? 'public' : scope
+  const isInvite = activeLeague?.visibility === 'invite'
+  const copyCode = async () => {
+    if (!rotatedInviteCode) return
+    try {
+      await navigator.clipboard.writeText(rotatedInviteCode)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {}
+  }
   return (
     <div className="leaguePage">
+      {multiUser && leagues.length > 0 && (
+        <>
+          <div className="leagueRoomBar">
+            <div className="roomTabs" role="tablist" aria-label="Competitive leagues">
+              {leagues.map((lg) => (
+                <button
+                  key={lg.id}
+                  className="roomTab"
+                  aria-pressed={activeLeague?.id === lg.id}
+                  onClick={() => onSelectLeague?.(lg.id)}
+                >
+                  {lg.visibility === 'invite' ? <Lock size={15} /> : <Globe size={15} />}
+                  {lg.name}
+                  {lg.member_count ? <span className="count">{lg.member_count}</span> : null}
+                </button>
+              ))}
+            </div>
+            <div className="roomActions">
+              <button className="outline" onClick={() => onOpenRoomModal?.('join')}>
+                <UsersThree size={16} /> Join room
+              </button>
+              <button className="primary" onClick={() => onOpenRoomModal?.('create')}>
+                <Plus size={16} weight="bold" /> Create room
+              </button>
+            </div>
+          </div>
+          {activeLeague && (
+            <div className="roomBanner">
+              <div className="roomBannerMeta">
+                <b>{activeLeague.name}</b>
+                <span className="badge">
+                  {activeLeague.visibility === 'global'
+                    ? 'Global · Verified GitHub'
+                    : activeLeague.visibility === 'invite'
+                      ? 'Invite-only room'
+                      : 'Public room'}
+                </span>
+                {(activeLeague.include_reference_cohort === 1 || activeLeague.has_reference_cohort) && (
+                  <div className="impactFilterGroup" role="group" aria-label="Leaderboard cohort">
+                    {[
+                      ['all', 'All (+ reference)'],
+                      ['joined', 'Joined builders'],
+                    ].map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        aria-pressed={cohort === val}
+                        onClick={() => onChangeCohort?.(val)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="roomBannerControls">
+                {isInvite && (
+                  <label className="coopToggle">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeLeague.share_coop_stats)}
+                      onChange={(e) => onToggleCoop?.(activeLeague.id, e.target.checked)}
+                    />
+                    Share aggregate XP &amp; streak (opt-in)
+                  </label>
+                )}
+                {isInvite && (activeLeague.role === 'owner' || activeLeague.is_owner) && (
+                  <button className="textButton" onClick={() => onRotateInvite?.(activeLeague.id)}>
+                    Rotate invite code
+                  </button>
+                )}
+                {onRefreshLeague && (
+                  <button className="textButton" onClick={() => onRefreshLeague(activeLeague.id)}>
+                    <ArrowsClockwise size={14} /> Refresh
+                  </button>
+                )}
+              </div>
+              {rotatedInviteCode && isInvite && (
+                <div className="inviteCodeBox" style={{ width: '100%' }}>
+                  <span>Invite code (shown once): {rotatedInviteCode}</span>
+                  <button className="outline" onClick={copyCode}>
+                    <Copy size={14} /> {copied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
       <div className="leagueTop">
         <Hero player={doc.player} info={onXP} />
         {data ? (
-          <RankCard data={data} scope={scope} change={set} info={info} />
+          <RankCard data={data} scope={effectiveScope} change={set} info={info} />
         ) : (
           <section className="box missingRank">
             <Trophy size={32} />
@@ -496,7 +644,7 @@ export function League({ doc, inspect, info, onXP, live }) {
               <b>
                 {stamp(data.dates[0])} – {stamp(data.dates[6])}
               </b>{' '}
-              · 7 days · {variant(scope)}
+              · 7 days · {variant(effectiveScope)}
             </span>
             <span>
               {live && Date.now() / 1000 - data.asof > 5400 ? 'Update delayed · ' : ''}
@@ -508,12 +656,12 @@ export function League({ doc, inspect, info, onXP, live }) {
           <div className="leagueBody">
             <Ladder
               data={data}
-              scope={scope}
+              scope={effectiveScope}
               player={doc.player}
               inspect={inspect}
               stage={avatar(doc.player).stage}
             />
-            <Scorecard data={data} scope={scope} info={info} />
+            <Scorecard data={data} scope={effectiveScope} info={info} />
           </div>
         </>
       )}
@@ -522,7 +670,13 @@ export function League({ doc, inspect, info, onXP, live }) {
 }
 
 export function Method({ data }) {
-  const { judge, period } = data
+  const { judge } = data
+  const period = data.period || {
+    start: data.dates?.[0],
+    end: data.dates?.[data.dates.length - 1],
+    projects: [],
+  }
+  const endStamp = data.dates?.length ? stamp(data.dates[data.dates.length - 1]) : ''
   return (
     <div className="method">
       <div className="eyebrow">
@@ -531,49 +685,55 @@ export function Method({ data }) {
       </div>
       <h2>How you rank</h2>
       <p>
-        This is a comparison with {data.boards.public.length - 1} selected accounts in open-source coding projects.
-        It measures visible GitHub activity. Code quality, business impact and work outside GitHub are outside the
-        ranking.
+        This is a comparison with {Math.max(0, (data.boards?.public?.length || 1) - 1)} accounts on this board.
+        It measures visible public GitHub activity. Code quality, business impact and work outside GitHub are outside
+        the ranking.
       </p>
       <h3>How the daily weights were chosen</h3>
       <p>
         Once per day an anonymized judge sees public counts from the comparison group (without handles) and chooses
         one scoring mix for everyone. Its explanation below reflects the first reading of the day.
       </p>
-      <blockquote>{judge.why}</blockquote>
+      {judge && <blockquote>{judge.why}</blockquote>}
+      {judge && (
+        <p>
+          Merged pull requests account for {judge.merges}% of the score, commits for {judge.commits}% and
+          consistency for {judge.days}%. For each measure, every lower account earns one win and every tie earns
+          half. Divide each win total by the number of opponents, then apply its weight. Higher scores rank first.
+          Equal scores share a place. An account with no activity earns zero.
+        </p>
+      )}
       <p>
-        Merged pull requests account for {judge.merges}% of the score, commits for {judge.commits}% and
-        consistency for {judge.days}%. For each measure, every lower account earns one win and every tie earns
-        half. Divide each win total by the number of opponents, then apply its weight. Higher scores rank first.
-        Equal scores share a place. An account with no activity earns zero.
-      </p>
-      <p>
-        We use seven GitHub dates ending {stamp(data.dates[6])}, including the partial final date while it’s in
+        We use seven GitHub dates ending {endStamp}, including the partial final date while it’s in
         progress. Rates use seven calendar days. A date with a commit contribution or a merged pull request is
         active. The two measures can overlap and never get added as individual tasks.
       </p>
-      <h3>Who’s on the board</h3>
-      <p>
-        Up to five accounts per project, selected by authored PRs merged from {stamp(period.start)} through{' '}
-        {stamp(period.end)}. Ties break alphabetically. We skip GitHub bots and common automation names, then
-        combine duplicate accounts. These project links show the underlying searches.
-      </p>
-      {period.projects.map(({ repo }) => {
-        const n = Object.values(data.rows).filter((r) => r.origins.some((o) => o.project === repo)).length
-        const terms = 'repo:' + repo + ' is:pr is:merged merged:' + period.start + '..' + period.end
-        return (
-          <a
-            className="sourceLink"
-            key={repo}
-            href={'https://github.com/search?type=pullrequests&q=' + encodeURIComponent(terms)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {projectName(repo)} <small>{n ? n + ' accounts' : 'No eligible authors'}</small>
-            <ArrowUpRight />
-          </a>
-        )
-      })}
+      {period.projects?.length > 0 && (
+        <>
+          <h3>Who’s on the board</h3>
+          <p>
+            Up to five accounts per project, selected by authored PRs merged from {stamp(period.start)} through{' '}
+            {stamp(period.end)}. Ties break alphabetically. We skip GitHub bots and common automation names, then
+            combine duplicate accounts. These project links show the underlying searches.
+          </p>
+          {period.projects.map(({ repo }) => {
+            const n = Object.values(data.rows || {}).filter((r) => (r.origins || []).some((o) => o.project === repo)).length
+            const terms = 'repo:' + repo + ' is:pr is:merged merged:' + period.start + '..' + period.end
+            return (
+              <a
+                className="sourceLink"
+                key={repo}
+                href={'https://github.com/search?type=pullrequests&q=' + encodeURIComponent(terms)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {projectName(repo)} <small>{n ? n + ' accounts' : 'No eligible authors'}</small>
+                <ArrowUpRight />
+              </a>
+            )
+          })}
+        </>
+      )}
       <p>
         Standings cover all repositories. Public GitHub contributions and authored PRs determine the official
         score and XP bonus. The private comparison adds your private merged PRs and non-merge commits on default

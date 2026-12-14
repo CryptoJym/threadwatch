@@ -1,4 +1,6 @@
 import { threadwatch } from './board-api.mjs'
+import { handleApiV1 } from './api-v1.mjs'
+import { refreshLeague, utcDateString } from './league-engine.mjs'
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy':
@@ -127,6 +129,17 @@ async function verifyAccessJwt(token, env) {
   }
 }
 
+function isStaticSpaPath(path) {
+  return (
+    path === '/' ||
+    path === '/index.html' ||
+    path === '/threads' ||
+    path.startsWith('/threads/') ||
+    path.startsWith('/join/') ||
+    path.startsWith('/u/')
+  )
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -134,16 +147,27 @@ export default {
     // Local dev bypass requires an explicit dev-only env flag never set in production config.
     const isLocalDev =
       env.ALLOW_LOCAL_DEV === '1' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost')
+    const isMultiuser = env.MULTIUSER === '1'
 
     if (path === '/healthz') {
       return jsonResponse({
         ok: true,
         service: 'threadwatch',
         d1_bound: Boolean(env.THREADS),
+        multiuser: isMultiuser,
       })
     }
 
-    if (!isLocalDev) {
+    // Multi-tenant v1 API enforces its own GitHub OAuth cookie, device Bearer token, and CSRF checks.
+    if (path === '/api/v1' || path.startsWith('/api/v1/')) {
+      const apiRes = await handleApiV1(request, env, jsonResponse)
+      return withSecurityHeaders(apiRes)
+    }
+
+    const allowPublicSpa =
+      isMultiuser && (request.method === 'GET' || request.method === 'HEAD') && isStaticSpaPath(path)
+
+    if (!isLocalDev && !allowPublicSpa) {
       const allowed = allowedEmails(env)
       // Fail closed if allowlist is empty, or if multiple users are configured on single-tenant schema without explicit opt-in.
       if (allowed.size === 0) {
@@ -214,5 +238,47 @@ export default {
     }
 
     return withSecurityHeaders(new Response('Not Found', { status: 404 }), { 'Cache-Control': 'no-store' })
+  },
+
+  async scheduled(controller, env, ctx) {
+    const work = async () => {
+      if (!env?.THREADS) return { day: null, refreshed: 0, errors: [] }
+      const day = utcDateString(controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date())
+      const rows = await env.THREADS.prepare(
+        `SELECT DISTINCT l.id
+         FROM leagues l
+         LEFT JOIN league_members lm ON lm.league_id = l.id
+         WHERE l.visibility = 'global' OR lm.user_id IS NOT NULL
+         ORDER BY CASE WHEN l.visibility = 'global' THEN 0 ELSE 1 END, l.created_at ASC`,
+      ).all()
+
+      const leagueIds = (rows?.results || []).map((r) => r.id)
+      const githubToken = env.GITHUB_TOKEN || env.GITHUB_APP_TOKEN || ''
+      const fetchImpl = typeof env.__FETCH__ === 'function' ? env.__FETCH__ : fetch
+      const judgeFn = typeof env.__JUDGE__ === 'function' ? env.__JUDGE__ : undefined
+
+      let refreshed = 0
+      const errors = []
+      for (const leagueId of leagueIds) {
+        try {
+          await refreshLeague(env.THREADS, leagueId, {
+            day,
+            githubToken,
+            fetchImpl,
+            judgeFn,
+          })
+          refreshed++
+        } catch (err) {
+          errors.push({ leagueId, error: String(err?.message || err) })
+        }
+      }
+      return { day, refreshed, errors }
+    }
+
+    const promise = work()
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(promise)
+    }
+    return promise
   },
 }

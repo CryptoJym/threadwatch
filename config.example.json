@@ -12,6 +12,61 @@
   ],
   "classifier_model": "gemini-4-neon",
   "classifier_effort": "xhigh",
+  "manager_model": "gemini-4-neon",
+  "manager_effort": "xhigh",
+  "priority_projects": [
+    "Threadwatch"
+  ],
+  "focus_buckets": [
+    {
+      "id": "core_shipping",
+      "name": "Core Shipping",
+      "description": "Primary product architecture, features, and verified releases",
+      "high_leverage": true,
+      "target_share": 0.4
+    },
+    {
+      "id": "revenue_clients",
+      "name": "Revenue & Clients",
+      "description": "Customer deliverables, demos, growth, and commercial wins",
+      "high_leverage": true,
+      "target_share": 0.2
+    },
+    {
+      "id": "infra_leverage",
+      "name": "Infrastructure & Leverage",
+      "description": "Automation, tooling, reliability, and force multipliers",
+      "high_leverage": true,
+      "target_share": 0.15
+    },
+    {
+      "id": "strategy_research",
+      "name": "Strategy & Research",
+      "description": "System design, planning, exploration, and key decisions",
+      "high_leverage": true,
+      "target_share": 0.1
+    },
+    {
+      "id": "ops_maintenance",
+      "name": "Ops & Maintenance",
+      "description": "Routine bug triage, chores, and reactive support",
+      "high_leverage": false,
+      "target_share": 0.1
+    },
+    {
+      "id": "personal",
+      "name": "Personal",
+      "description": "Personal projects, learning, and errands",
+      "high_leverage": false,
+      "target_share": 0.05
+    }
+  ],
+  "self_metrics": {
+    "quality": 30,
+    "focus": 30,
+    "efficiency": 25,
+    "improvements": 15
+  },
   "league_projects": [
     "openai/codex",
     "google-gemini/gemini-cli",

@@ -7,11 +7,13 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import config
 from journey import profile
 from ledger import ROOT, connect, daily, date, dump, now, prior
+import manager
 
 ENDPOINT = config.publish_endpoint()
 
@@ -59,6 +61,9 @@ def snapshot(db, day):
                 if t["status"] in ("stopped", "done"):
                     doc["carry"].append(dict(t, day=prev))
     profile(db, doc, ROOT)
+    mgr = manager.projection(db, day)
+    if mgr is not None:
+        doc["manager"] = mgr
     return doc
 
 
@@ -68,23 +73,36 @@ def publish(doc):
         raise RuntimeError("Set THREADWATCH_ENDPOINT or publish_endpoint in config.json")
     ts = str(now())
     raw = dump(dict(doc, published=int(ts))).encode()
-    sig = hmac.new(
-        (ROOT / "key").read_bytes().strip(), ts.encode() + b"." + raw, "sha256"
-    ).hexdigest()
+    headers = {
+        "Content-Type": "application/json",
+        "X-Time": ts,
+        "User-Agent": "Threadwatch/1",
+    }
+    token = config.device_token()
+    is_device_v1 = urllib.parse.urlsplit(endpoint).path.rstrip("/").endswith(
+        "/api/v1/publish/device"
+    )
+    if token and is_device_v1:
+        headers["Authorization"] = f"Bearer {token}"
+    else:
+        sig = hmac.new(
+            (ROOT / "key").read_bytes().strip(), ts.encode() + b"." + raw, "sha256"
+        ).hexdigest()
+        headers["X-Signature"] = sig
     req = urllib.request.Request(
         endpoint,
         data=raw,
-        headers={
-            "Content-Type": "application/json",
-            "X-Time": ts,
-            "X-Signature": sig,
-            "User-Agent": "Threadwatch/1",
-        },
+        headers=headers,
     )
     with urllib.request.urlopen(req, timeout=15) as r:
         wire = hashlib.sha256(raw).hexdigest()
-        if r.status != 204 or r.headers.get("X-Threadwatch-SHA256") != wire:
-            raise RuntimeError("Dashboard readback mismatch")
+        readback = r.headers.get("X-Threadwatch-SHA256")
+        if "X-Signature" in headers:
+            if r.status != 204 or readback != wire:
+                raise RuntimeError("Dashboard readback mismatch")
+        else:
+            if r.status not in (200, 204) or (readback and readback != wire):
+                raise RuntimeError("Dashboard readback mismatch")
         return int(ts), wire
 
 

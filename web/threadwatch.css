@@ -217,8 +217,9 @@ aside .projects,aside .manager{display:none}
 .brand{font-size:19px}
 .brand img,.avatar{width:32px;height:32px}
 .sync{font-size:12px}
-nav{order:4;width:100%;gap:27px;height:45px}
-nav button{font-size:13px}
+nav{order:4;width:100%;gap:18px;height:45px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+nav::-webkit-scrollbar{display:none}
+nav button{font-size:13px;flex:none}
 .intro{align-items:start;flex-direction:column;gap:13px;margin:21px 0 14px}
 h1{font-size:27px;letter-spacing:-1px}
 .buttons{width:100%;justify-content:space-between;gap:7px}

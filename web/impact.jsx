@@ -876,7 +876,12 @@ function Report({ data }) {
 }
 async function load() {
   if (Offline) return JSON.parse(Offline.textContent)
-  const response = await fetch('/api/threads/impact', { cache: 'no-store' })
+  let multiuser = false
+  try {
+    const hz = await fetch('/healthz', { cache: 'no-store' })
+    if (hz.ok) multiuser = Boolean((await hz.json())?.multiuser)
+  } catch {}
+  const response = await fetch(multiuser ? '/api/v1/board/impact' : '/api/threads/impact', { cache: 'no-store' })
   if (!response.ok) throw new Error('Snapshot unavailable')
   return response.json()
 }

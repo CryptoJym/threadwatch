@@ -19,6 +19,68 @@ DEFAULT_PROJECTS = (
     "Kilo-Org/kilocode",
 )
 
+DEFAULT_FOCUS_BUCKETS = (
+    {
+        "id": "core_shipping",
+        "name": "Core Shipping",
+        "description": "Shipping core product features, user-facing releases, and critical fixes.",
+        "high_leverage": True,
+        "target_share": 0.40,
+    },
+    {
+        "id": "revenue_clients",
+        "name": "Revenue & Clients",
+        "description": "Customer deliverables, onboarding, growth, and direct revenue work.",
+        "high_leverage": True,
+        "target_share": 0.20,
+    },
+    {
+        "id": "infra_leverage",
+        "name": "Infrastructure & Leverage",
+        "description": "Automation, tooling, tests, reliability, and force-multiplying systems.",
+        "high_leverage": True,
+        "target_share": 0.20,
+    },
+    {
+        "id": "strategy_research",
+        "name": "Strategy & Research",
+        "description": "Architecture planning, technical exploration, and roadmap decisions.",
+        "high_leverage": True,
+        "target_share": 0.10,
+    },
+    {
+        "id": "ops_maintenance",
+        "name": "Operations & Maintenance",
+        "description": "Routine upkeep, triage, dependency chores, and reactive support.",
+        "high_leverage": False,
+        "target_share": 0.05,
+    },
+    {
+        "id": "personal",
+        "name": "Personal",
+        "description": "Personal life, learning, and non-work projects.",
+        "high_leverage": False,
+        "target_share": 0.05,
+    },
+)
+
+SUPPORTED_SELF_METRICS = (
+    "quality",
+    "focus",
+    "efficiency",
+    "improvements",
+    "tasks",
+    "velocity",
+    "streak",
+)
+
+DEFAULT_SELF_METRICS = {
+    "quality": 30,
+    "focus": 30,
+    "efficiency": 25,
+    "improvements": 15,
+}
+
 
 def config_path() -> Path:
     raw = os.environ.get("THREADWATCH_CONFIG")
@@ -139,3 +201,108 @@ def classifier_model() -> str:
 
 def classifier_effort() -> str:
     return str(_get("THREADWATCH_CLASSIFIER_EFFORT", "classifier_effort", "xhigh"))
+
+
+def focus_buckets() -> list[dict]:
+    cfg_val = load_config().get("focus_buckets")
+    if isinstance(cfg_val, list):
+        parsed = []
+        seen = set()
+        for item in cfg_val:
+            if not isinstance(item, dict):
+                continue
+            bid = str(item.get("id", "")).strip()
+            name = str(item.get("name", "")).strip()
+            if not bid or not name or bid in seen:
+                continue
+            seen.add(bid)
+            raw_share = item.get("target_share", 0.0)
+            try:
+                share = float(raw_share)
+            except (TypeError, ValueError):
+                share = 0.0
+            share = max(0.0, min(1.0, share))
+            parsed.append(
+                {
+                    "id": bid,
+                    "name": name,
+                    "description": str(item.get("description", "")).strip(),
+                    "high_leverage": bool(item.get("high_leverage", True)),
+                    "target_share": share,
+                }
+            )
+        if parsed:
+            return parsed
+    return [dict(item) for item in DEFAULT_FOCUS_BUCKETS]
+
+
+def priority_projects() -> list[str]:
+    env_val = os.environ.get("THREADWATCH_PRIORITY_PROJECTS", "").strip()
+    if env_val:
+        return [item.strip() for item in env_val.split(",") if item.strip()]
+    cfg_val = load_config().get("priority_projects")
+    if isinstance(cfg_val, list):
+        return [str(item).strip() for item in cfg_val if str(item).strip()]
+    return []
+
+
+def self_metric_weights() -> dict[str, int]:
+    cfg_val = load_config().get("self_metrics")
+    if isinstance(cfg_val, dict):
+        parsed = {}
+        for k, v in cfg_val.items():
+            key = str(k).strip().lower()
+            if key not in SUPPORTED_SELF_METRICS:
+                continue
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                continue
+            weight = int(round(v))
+            if weight > 0:
+                parsed[key] = weight
+        if parsed and sum(parsed.values()) > 0:
+            return parsed
+    return dict(DEFAULT_SELF_METRICS)
+
+
+def manager_model() -> str:
+    return str(_get("THREADWATCH_MANAGER_MODEL", "manager_model", classifier_model())).strip()
+
+
+def manager_effort() -> str:
+    return str(_get("THREADWATCH_MANAGER_EFFORT", "manager_effort", classifier_effort())).strip()
+
+
+def manager_rollover_cycles() -> int:
+    raw = _get("THREADWATCH_MANAGER_ROLLOVER", "manager_rollover_cycles", 24)
+    try:
+        val = int(raw)
+        return val if val >= 1 else 24
+    except (TypeError, ValueError):
+        return 24
+
+
+def credentials_path() -> Path:
+    raw = os.environ.get("THREADWATCH_CREDENTIALS")
+    if raw:
+        return Path(raw).expanduser()
+    return config_path().parent / "credentials.json"
+
+
+def device_token() -> str:
+    env_val = os.environ.get("THREADWATCH_DEVICE_TOKEN", "").strip()
+    if env_val:
+        return env_val
+    cfg_val = load_config().get("device_token")
+    if isinstance(cfg_val, str) and cfg_val.strip():
+        return cfg_val.strip()
+    cred_file = credentials_path()
+    if cred_file.is_file():
+        try:
+            data = json.loads(cred_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                tok = data.get("device_token")
+                if isinstance(tok, str) and tok.strip():
+                    return tok.strip()
+        except (OSError, ValueError):
+            pass
+    return ""
