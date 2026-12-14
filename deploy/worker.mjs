@@ -254,7 +254,7 @@ export default {
 
   async scheduled(controller, env, ctx) {
     const work = async () => {
-      if (!env?.THREADS) return { day: null, refreshed: 0, errors: [] }
+      if (!env?.THREADS || env.MULTIUSER !== '1') return { day: null, refreshed: 0, errors: [] }
       const day = utcDateString(controller?.scheduledTime ? new Date(controller.scheduledTime) : new Date())
       const rows = await env.THREADS.prepare(
         `SELECT DISTINCT l.id

@@ -1198,7 +1198,6 @@ function App() {
                 (meJson?.preferences && Object.keys(meJson.preferences).length ? meJson.preferences : null)
               const resolved = loadUserWeights(login, serverWeights)
               setSelfWeights(resolved)
-              setDraftWeights(resolved)
             }
           } else {
             throw Error()
@@ -1225,7 +1224,6 @@ function App() {
           if (mode !== 'v1' && data.manager?.scorecard?.weights && !localStorage.getItem('tw.selfMetrics')) {
             const norm = normalizeWeights(data.manager.scorecard.weights)
             setSelfWeights(norm)
-            setDraftWeights(norm)
           }
           setDoc(data)
           fail('')
