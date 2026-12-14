@@ -55,6 +55,14 @@ await copyFile(
   'node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2',
   join(dest, 'mono.woff2'),
 )
+await copyFile(
+  'node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2',
+  join(dest, 'chakra-600.woff2'),
+)
+await copyFile(
+  'node_modules/@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2',
+  join(dest, 'chakra-700.woff2'),
+)
 
 const js = await build({
   entryPoints: ['web/app.jsx'],
@@ -66,7 +74,11 @@ const js = await build({
   jsx: 'automatic',
 })
 const sheet = Buffer.concat(
-  await Promise.all(['web/threadwatch.css', 'web/league.css', 'web/history.css', 'web/manager.css'].map((p) => readFile(p))),
+  await Promise.all(
+    ['web/threadwatch.css', 'web/league.css', 'web/history.css', 'web/manager.css', 'web/gamify.css'].map((p) =>
+      readFile(p),
+    ),
+  ),
 )
 const script = js.outputFiles[0].contents
 const hash = createHash('sha256').update(sheet).update(script).digest('hex').slice(0, 10)

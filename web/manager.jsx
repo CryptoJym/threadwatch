@@ -21,6 +21,7 @@ import {
 } from '@phosphor-icons/react'
 import { ago, totals, group, projectKey, timeLabel, zoneShort } from './model.mjs'
 import { race } from './levels.mjs'
+import { RadialGauge } from './gamify.jsx'
 
 export const METRIC_CATALOG = [
   { id: 'quality', label: 'Work quality', hint: 'Verification rigor, root-cause depth, low rework' },
@@ -54,12 +55,12 @@ export const METRIC_PRESETS = {
 const DEFAULT_WEIGHTS = METRIC_PRESETS.balanced.weights
 
 const BUCKET_COLORS = [
-  '#0f7a5a',
-  '#2f6fd6',
-  '#c97a1d',
-  '#7c56b8',
-  '#5a766d',
-  '#b84c5e',
+  '#f5a623',
+  '#34e5a4',
+  '#4ce0ff',
+  '#ff6b4a',
+  '#d8b467',
+  '#8fa5b8',
 ]
 
 const STATUS_META = {
@@ -467,20 +468,12 @@ export function FocusDashboard({ doc, weights, onEditMetrics, openThread, openPr
         </div>
         <div className="focusPillars">
           {[
-            { id: 'efficiency', label: 'Efficiency', value: sc.efficiency ?? 0, Icon: Gauge, sub: 'Output vs friction' },
-            { id: 'quality', label: 'Work Quality', value: sc.quality ?? 0, Icon: SealCheck, sub: 'Craft & verification' },
-            { id: 'focus', label: 'Focus Alignment', value: sc.focus ?? 0, Icon: Target, sub: `${highLeveragePct}% high-leverage` },
-          ].map(({ id, label, value, Icon, sub }) => (
+            { id: 'efficiency', label: 'Efficiency', value: sc.efficiency ?? 0, sub: 'Output vs friction' },
+            { id: 'quality', label: 'Work Quality', value: sc.quality ?? 0, sub: 'Craft & verification' },
+            { id: 'focus', label: 'Focus Alignment', value: sc.focus ?? 0, sub: `${highLeveragePct}% high-leverage` },
+          ].map(({ id, label, value, sub }) => (
             <div className={'pillarCard ' + scoreTone(value)} key={id}>
-              <div className="pillarHead">
-                <Icon weight="duotone" size={18} />
-                <span>{label}</span>
-              </div>
-              <strong>{value}</strong>
-              <div className="pillarBar">
-                <span style={{ width: value + '%' }} />
-              </div>
-              <small>{sub}</small>
+              <RadialGauge value={value} label={label} sub={sub} tone={scoreTone(value)} size={104} />
             </div>
           ))}
         </div>

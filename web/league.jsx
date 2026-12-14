@@ -22,6 +22,17 @@ import {
 } from '@phosphor-icons/react'
 import { avatar, skins, race, perDay, nextTarget } from './levels.mjs'
 import { dateLabel, timeLabel, zoneShort, format, ago } from './model.mjs'
+import {
+  Portrait,
+  playerName,
+  CREST_THEMES,
+  useCrestTheme,
+  PodiumStage,
+  RaceTrackSimulator,
+  BadgeCabinet,
+} from './gamify.jsx'
+
+export { Portrait, playerName }
 
 const stamp = (day) => dateLabel(day, { month: 'short', day: 'numeric' })
 const projectName = (key) =>
@@ -35,64 +46,7 @@ const projectName = (key) =>
     'openai/codex': 'Codex',
   })[key] || key
 const variant = (scope) => (scope === 'public' ? 'Public only' : 'Including private GitHub')
-const themes = ['Alpine', 'Emerald', 'Cobalt', 'Summit']
-
-export function playerName(player, fallbackLogin = '') {
-  return player?.name || (player?.login ? '@' + player.login : fallbackLogin ? '@' + fallbackLogin : 'Builder')
-}
-
-function initialsOf(name) {
-  const parts = String(name || 'TW')
-    .replace(/^@/, '')
-    .trim()
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-  return (parts[0] || 'TW').slice(0, 2).toUpperCase()
-}
-
-function chosen() {
-  try {
-    const i = Number(localStorage.getItem('tw.theme'))
-    return themes[i] ? i : 0
-  } catch {
-    return 0
-  }
-}
-
-function useTheme() {
-  const [value, set] = useState(chosen)
-  useEffect(() => {
-    const change = (e) => set(e.detail?.theme ?? chosen())
-    window.addEventListener('tw-theme', change)
-    window.addEventListener('storage', change)
-    return () => {
-      window.removeEventListener('tw-theme', change)
-      window.removeEventListener('storage', change)
-    }
-  }, [])
-  return value
-}
-
-export function Portrait({ stage, className = '', picture, player }) {
-  const selected = useTheme()
-  const tile = picture ?? selected
-  const label = playerName(player)
-  const avatarUrl = player?.avatar && picture === undefined ? player.avatar : ''
-  return (
-    <span
-      className={'portrait tile' + tile + ' tier' + stage + ' ' + className}
-      role="img"
-      aria-label={label + ' · ' + themes[tile] + ' · ' + skins[stage][0]}
-    >
-      {avatarUrl ? (
-        <img src={avatarUrl} alt="" loading="lazy" />
-      ) : (
-        <span className="initials">{initialsOf(label)}</span>
-      )}
-    </span>
-  )
-}
+const themes = CREST_THEMES
 
 function Meter({ player }) {
   const { level, remaining, progress } = avatar(player)
@@ -190,7 +144,7 @@ export function LevelUp({ doc, live, onLeague }) {
 
 function Hero({ player, info }) {
   const { stage, level, title } = avatar(player)
-  const selected = useTheme()
+  const selected = useCrestTheme()
   const name = playerName(player)
   function pick(theme) {
     try {
@@ -493,6 +447,8 @@ export function League({
   info,
   onXP,
   live,
+  manager = null,
+  queueCount = 0,
   multiUser = false,
   leagues = [],
   activeLeague = null,
@@ -508,10 +464,12 @@ export function League({
 }) {
   const [scope, set] = useState('public')
   const [copied, setCopied] = useState(false)
+  const [simRows, setSimRows] = useState(null)
   const data = activeStandings || doc.league
   if (!doc.player) return <section className="box empty">This date predates avatar tracking.</section>
   const effectiveScope = scope === 'full' && !data?.boards?.full?.length ? 'public' : scope
   const isInvite = activeLeague?.visibility === 'invite'
+  const stage = avatar(doc.player).stage
   const copyCode = async () => {
     if (!rotatedInviteCode) return
     try {
@@ -626,6 +584,26 @@ export function League({
           </section>
         )}
       </div>
+      {data && (
+        <>
+          <PodiumStage
+            data={data}
+            scope={effectiveScope}
+            stage={stage}
+            player={doc.player}
+            inspect={inspect}
+            simRows={simRows}
+          />
+          <RaceTrackSimulator
+            data={data}
+            scope={effectiveScope}
+            stage={stage}
+            player={doc.player}
+            inspect={inspect}
+            onSimRows={setSimRows}
+          />
+        </>
+      )}
       <a href="/threads/impact/" className="impactLink">
         <span className="impactMark">
           <Mountains weight="duotone" size={24} />
@@ -659,12 +637,19 @@ export function League({
               scope={effectiveScope}
               player={doc.player}
               inspect={inspect}
-              stage={avatar(doc.player).stage}
+              stage={stage}
             />
             <Scorecard data={data} scope={effectiveScope} info={info} />
           </div>
         </>
       )}
+      <BadgeCabinet
+        doc={doc}
+        leagueData={data}
+        scope={effectiveScope}
+        manager={manager}
+        queueCount={queueCount}
+      />
     </div>
   )
 }

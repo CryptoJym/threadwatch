@@ -1,6 +1,13 @@
 import { WorkHistory } from './history.jsx'
 import { PlayerDock, Portrait, League, LevelUp, Method, Rival } from './league.jsx'
 import {
+  useCabinetSkin,
+  SkinSwitcher,
+  DailyQuestDeck,
+  ThreadBounty,
+  CelebrateBurst,
+} from './gamify.jsx'
+import {
   FocusDashboard,
   FocusStrip,
   SelfMetricsEditor,
@@ -181,17 +188,17 @@ function Trend({ times, live }) {
         >
           <defs>
             <linearGradient id="tint" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#5af4b6" stopOpacity=".42" />
-              <stop offset="100%" stopColor="#5af4b6" stopOpacity=".025" />
+              <stop offset="0%" style={{ stopColor: 'var(--chart-stroke)', stopOpacity: 0.4 }} />
+              <stop offset="100%" style={{ stopColor: 'var(--chart-stroke)', stopOpacity: 0.03 }} />
             </linearGradient>
           </defs>
           {[0, 1, 2].map((i) => (
             <path
               key={i}
               d={'M0 ' + y((max * i) / 2) + 'H1000'}
-              stroke="#90c9b9"
+              stroke="var(--chart-grid)"
               strokeDasharray={i ? '3 5' : ''}
-              opacity=".17"
+              opacity=".3"
             />
           ))}
           <path d={path + ' V' + h + ' H0 Z'} fill="url(#tint)" />
@@ -199,8 +206,8 @@ function Trend({ times, live }) {
             d={path}
             vectorEffect="non-scaling-stroke"
             fill="none"
-            stroke="#7cf2bc"
-            strokeWidth="2.25"
+            stroke="var(--chart-stroke)"
+            strokeWidth="2.4"
             strokeLinejoin="round"
             strokeLinecap="round"
           />
@@ -315,13 +322,16 @@ function Status({ t }) {
 }
 function Thread({ t, open, live, reviewed = false }) {
   return (
-    <button className="thread" onClick={() => open(t)}>
+    <button className={'thread st-rail-' + (reviewed ? 'done' : t.status)} onClick={() => open(t)}>
       <Agent agent={t.agent} />
       <span className="threadInfo">
         <b>{t.title}</b>
-        <small>
-          {t.company === 'Sorting' ? 'Neon is reviewing' : t.company === t.project ? t.company : projectKey(t)}
-        </small>
+        <span className="threadSubRow">
+          <small>
+            {t.company === 'Sorting' ? 'Neon is reviewing' : t.company === t.project ? t.company : projectKey(t)}
+          </small>
+          <ThreadBounty t={t} />
+        </span>
       </span>
       <span className="responses" title={word(t.asks.length, 'interaction')}>
         <ChatsCircle />
@@ -666,6 +676,7 @@ const DEMO_PARTICIPANTS = [
 ]
 
 function PublicProfilePage({ login }) {
+  useCabinetSkin()
   const [card, setCard] = useState(null)
   const [status, setStatus] = useState('loading')
   useEffect(() => {
@@ -759,13 +770,17 @@ function PublicProfilePage({ login }) {
 }
 
 function AuthGate({ onDevLogin, busy, error, redirectTo = '/threads/' }) {
+  const [skin, setSkin] = useCabinetSkin()
   const oauthHref =
     '/api/v1/auth/github/start' + (redirectTo ? '?redirect_to=' + encodeURIComponent(redirectTo) : '')
   return (
     <main className="authGate">
-      <div className="eyebrow">
-        <img width="26" src="/threads/mark.svg" alt="" />
-        Threadwatch Multi-User
+      <div className="authGateTop">
+        <div className="eyebrow">
+          <img width="28" src="/threads/mark.svg" alt="" />
+          Threadwatch Multi-User
+        </div>
+        <SkinSwitcher skin={skin} onChange={setSkin} />
       </div>
       <h1>Personal focus &amp; competitive builder leagues</h1>
       <p>
@@ -1136,7 +1151,15 @@ function App() {
   const [selfWeights, setSelfWeights] = useState(() => loadSavedWeights())
   const [draftWeights, setDraftWeights] = useState(() => loadSavedWeights())
   const [savingMetrics, setSavingMetrics] = useState(false)
+  const [skin, setSkin] = useCabinetSkin()
+  const [celebrate, setCelebrate] = useState(null)
   const handledDeepLinkRef = useRef(false)
+
+  useEffect(() => {
+    if (!celebrate) return
+    const tm = setTimeout(() => setCelebrate(null), 2400)
+    return () => clearTimeout(tm)
+  }, [celebrate])
 
   const refresh = () => reload((v) => v + 1)
 
@@ -1573,6 +1596,14 @@ function App() {
         ...old,
         seen: seen ? [...old.seen, t.review] : old.seen.filter((k) => k !== t.review),
       }))
+      if (seen) {
+        const s = totals([t])
+        setCelebrate({
+          id: Date.now(),
+          title: 'Thread Cleared',
+          detail: `${t.project || 'Workspace'} · +${format(s.xp)} XP verified`,
+        })
+      }
       refresh()
     } catch {
       fail('Review could not be saved. Try again.')
@@ -1622,6 +1653,7 @@ function App() {
             ))}
           </nav>
           <div className="rightnav">
+            <SkinSwitcher skin={skin} onChange={setSkin} />
             {apiMode === 'v1' && meUser?.github_login && (
               <button
                 className="accountChip"
@@ -1739,6 +1771,15 @@ function App() {
               live={live}
               onInfo={() => modal({ type: 'xp' })}
             />
+            <DailyQuestDeck
+              doc={doc}
+              rows={base}
+              queue={queue}
+              manager={derivedManager}
+              leagueData={leagueDisplay}
+              onNav={nav}
+              onOpenFirstReview={open}
+            />
             <FocusStrip doc={doc} weights={selfWeights} onOpenFocus={() => nav('Focus')} />
           </>
         )}
@@ -1779,6 +1820,8 @@ function App() {
             key={doc.day + ':' + (activeLeagueId || '')}
             doc={doc}
             live={live}
+            manager={derivedManager}
+            queueCount={queue.length}
             multiUser={apiMode === 'v1'}
             leagues={leagues}
             activeLeague={activeLeague}
@@ -1892,6 +1935,7 @@ function App() {
         </footer>
       </main>
       <LevelUp doc={doc} live={live} onLeague={() => nav('League')} />
+      <CelebrateBurst event={celebrate} />
       {dialog && (
         <Dialog
           key={dialog.type}
