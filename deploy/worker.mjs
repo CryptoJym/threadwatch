@@ -27,6 +27,12 @@ function withSecurityHeaders(response, extra = {}) {
 }
 
 function jsonResponse(obj, status = 200, extra = {}) {
+  if (status === 304) {
+    return withSecurityHeaders(new Response(null, { status: 304 }), {
+      'Cache-Control': 'private, no-cache',
+      ...extra,
+    })
+  }
   return withSecurityHeaders(
     new Response(JSON.stringify(obj), {
       status,
@@ -241,10 +247,22 @@ export default {
           })
         : request
       const assetRes = await env.ASSETS.fetch(assetReq)
+      const isHtml =
+        isSpaRewrite ||
+        path === '/' ||
+        path === '/threads' ||
+        path.endsWith('/') ||
+        path.endsWith('.html')
+      const isImmutable =
+        !isHtml &&
+        (url.searchParams.has('v') ||
+          path.includes('/chunks/') ||
+          /\.(?:woff2|woff|svg|jpg|jpeg|png|webp|ico)$/i.test(path))
       return withSecurityHeaders(assetRes, {
-        'Cache-Control':
-          isSpaRewrite || (path.startsWith('/threads') && (path.endsWith('/') || path.endsWith('.html')))
-            ? 'private, max-age=0, must-revalidate'
+        'Cache-Control': isHtml
+          ? 'private, max-age=0, must-revalidate'
+          : isImmutable
+            ? 'private, max-age=31536000, immutable'
             : 'private, max-age=300',
       })
     }

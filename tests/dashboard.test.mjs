@@ -473,3 +473,69 @@ test('Worker enforces cryptographic Access JWT, fail-closed allowlist, single-te
   assert.equal(redir.headers.get('X-Content-Type-Options'), 'nosniff')
   assert.equal(redir.headers.get('Cache-Control'), 'no-store')
 })
+
+test('Board API supports ETag 304 Not Modified without reading heavy day JSON and batches prior days', async () => {
+  let dataReads = 0
+  const rows = new Map([
+    ['2026-12-15', { day: '2026-12-15', updated: 1700001000, data: JSON.stringify({ day: '2026-12-15', threads: [] }) }],
+    ['2026-12-14', { day: '2026-12-14', updated: 1700000500, data: JSON.stringify({ day: '2026-12-14', threads: [] }) }],
+    ['2026-12-13', { day: '2026-12-13', updated: 1700000100, data: JSON.stringify({ day: '2026-12-13', threads: [] }) }],
+  ])
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async first() {
+              dataReads += 1
+              const row = rows.get(args[0])
+              return row ? { data: row.data } : null
+            },
+            async all() {
+              if (/select day, updated, data/i.test(sql)) {
+                return { results: args.map((d) => rows.get(d)).filter(Boolean) }
+              }
+              return { results: args.map((d) => rows.get(d)).filter(Boolean).map(({ day, updated }) => ({ day, updated })) }
+            },
+          }
+        },
+      }
+    },
+    async batch() {
+      return [
+        { results: [...rows.values()].map(({ day, updated }) => ({ day, updated })) },
+        { results: [{ id: 'aaaaaaaaaaaaaaaaaaaaaaaa' }] },
+      ]
+    },
+  }
+  const reply = (body, status = 200, extra = {}) => ({ status, body, headers: extra })
+
+  const first = await threadwatch(new Request('https://board.example/api/threads'), db, reply)
+  assert.equal(first.status, 200)
+  assert.ok(first.headers.ETag)
+  assert.equal(first.body.dayUpdated['2026-12-14'], 1700000500)
+  assert.equal(dataReads, 1)
+
+  const cached = await threadwatch(
+    new Request('https://board.example/api/threads', { headers: { 'If-None-Match': first.headers.ETag } }),
+    db,
+    reply,
+  )
+  assert.equal(cached.status, 304)
+  assert.equal(cached.body, null)
+  assert.equal(dataReads, 1, '304 must skip reading the heavy days.data column')
+
+  const batch1 = await threadwatch(new Request('https://board.example/api/threads/batch?days=2026-12-14,2026-12-13'), db, reply)
+  assert.equal(batch1.status, 200)
+  assert.deepEqual(Object.keys(batch1.body.docs).sort(), ['2026-12-13', '2026-12-14'])
+  assert.ok(batch1.headers.ETag)
+
+  const batch304 = await threadwatch(
+    new Request('https://board.example/api/threads/batch?days=2026-12-14,2026-12-13', {
+      headers: { 'If-None-Match': batch1.headers.ETag },
+    }),
+    db,
+    reply,
+  )
+  assert.equal(batch304.status, 304)
+})

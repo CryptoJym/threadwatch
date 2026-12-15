@@ -1,36 +1,22 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef, memo } from 'react'
 import {
   ClockCountdown,
-  Sliders,
-  ArrowUp,
-  ArrowDown,
-  Eye,
-  EyeSlash,
-  ArrowCounterClockwise,
   TrendUp,
   TrendDown,
   Minus,
   Lightning,
-  GitBranch,
   ChatsCircle,
   CheckSquare,
   Trophy,
   ArrowRight,
-  Sparkle,
-  Pulse,
-  Stack,
   Compass,
-  FlagCheckered,
-  Target,
-  PaintBrushBroad,
-  Check,
-  Fire,
   SpeakerHigh,
   SpeakerSlash,
   Question,
   WarningCircle,
   Robot,
   Brain,
+  Sliders,
 } from '@phosphor-icons/react'
 import { PERIOD_OPTIONS } from './windows.mjs'
 import { format } from './model.mjs'
@@ -294,14 +280,23 @@ export function PeriodBar({ windowId, onChange, comp }) {
   )
 }
 
-/** Bespoke Watchmaker-Inspired 24-Hour Horological Chrono-Dial SVG. */
-export function ChronoDial24h({ chrono, currentXp, level, title, windowLabel }) {
+/** Bespoke Watchmaker-Inspired 24-Hour Horological Chrono-Dial SVG (click any hour to focus). */
+export const ChronoDial24h = memo(function ChronoDial24h({
+  chrono,
+  currentXp,
+  level,
+  title,
+  windowLabel,
+  selectedHour = null,
+  onSelectHour,
+}) {
   const [hoverHour, setHoverHour] = useState(null)
   const cur = chrono?.current || Array(24).fill(0)
   const prev = chrono?.previous || Array(24).fill(0)
   const xpHr = chrono?.xpCurrent || Array(24).fill(0)
   const activeHour = Number.isFinite(chrono?.activeHour) ? chrono.activeHour : 12
   const maxVal = Math.max(2, ...cur, ...prev)
+  const focusHour = hoverHour !== null ? hoverHour : selectedHour
 
   const cx = 110
   const cy = 110
@@ -310,7 +305,7 @@ export function ChronoDial24h({ chrono, currentXp, level, title, windowLabel }) 
     return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)]
   }
   const fmtHr = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`)
-  const handAngle = (activeHour / 24) * 360
+  const handAngle = ((selectedHour !== null ? selectedHour : activeHour) / 24) * 360
   const [hx, hy] = polar(handAngle, 86)
 
   return (
@@ -332,15 +327,21 @@ export function ChronoDial24h({ chrono, currentXp, level, title, windowLabel }) 
           const [c2x, c2y] = polar(deg, 65 + (cur[h] > 0 ? Math.max(5, curRatio * 24) : 3))
           const isNow = h === activeHour
           const isHov = h === hoverHour
+          const isSel = h === selectedHour
           return (
             <g
               key={h}
               className="dialHourGroup"
               onMouseEnter={() => setHoverHour(h)}
               onMouseLeave={() => setHoverHour(null)}
+              onClick={() => {
+                if (!onSelectHour) return
+                ambientSynth.playSfx('step')
+                onSelectHour(isSel ? null : h)
+              }}
             >
               {/* Invisible hit target */}
-              <line x1={p1x} y1={p1y} x2={polar(deg, 94)[0]} y2={polar(deg, 94)[1]} stroke="transparent" strokeWidth="10" />
+              <line x1={p1x} y1={p1y} x2={polar(deg, 95)[0]} y2={polar(deg, 95)[1]} stroke="transparent" strokeWidth="11" />
               {prev[h] > 0 && (
                 <line x1={p1x} y1={p1y} x2={p2x} y2={p2y} className="dialPrevBar" strokeWidth="3.2" strokeLinecap="round" />
               )}
@@ -349,8 +350,14 @@ export function ChronoDial24h({ chrono, currentXp, level, title, windowLabel }) 
                 y1={c1y}
                 x2={c2x}
                 y2={c2y}
-                className={'dialCurBar' + (cur[h] > 0 ? ' lit' : '') + (isNow ? ' now' : '') + (isHov ? ' hov' : '')}
-                strokeWidth={cur[h] > 0 ? '5' : '2'}
+                className={
+                  'dialCurBar' +
+                  (cur[h] > 0 ? ' lit' : '') +
+                  (isNow ? ' now' : '') +
+                  (isHov ? ' hov' : '') +
+                  (isSel ? ' sel' : '')
+                }
+                strokeWidth={isSel ? '6.5' : cur[h] > 0 ? '5' : '2'}
                 strokeLinecap="round"
               />
             </g>
@@ -374,17 +381,20 @@ export function ChronoDial24h({ chrono, currentXp, level, title, windowLabel }) 
 
         {/* Live sweep hand */}
         <line x1={cx} y1={cy} x2={hx} y2={hy} className="dialNeedle" strokeWidth="1.6" />
-        <circle cx={hx} cy={hy} r="3.2" className="dialNeedleTip" />
+        <circle cx={hx} cy={hy} r="3.4" className="dialNeedleTip" />
       </svg>
 
       <div className="chronoCenterReadout">
-        {hoverHour !== null ? (
+        {focusHour !== null ? (
           <>
-            <span className="chronoSub">{fmtHr(hoverHour)}</span>
-            <strong>{cur[hoverHour]}</strong>
+            <span className="chronoSub">
+              {fmtHr(focusHour)}
+              {selectedHour === focusHour ? ' · LOCKED' : ''}
+            </span>
+            <strong>{cur[focusHour]}</strong>
             <small>
-              msgs · {prev[hoverHour] ? `${prev[hoverHour]} prior` : '0 prior'}
-              {xpHr[hoverHour] ? ` · +${xpHr[hoverHour]} XP` : ''}
+              msgs · {prev[focusHour] ? `${prev[focusHour]} prior` : '0 prior'}
+              {xpHr[focusHour] ? ` · +${xpHr[focusHour]} XP` : ''}
             </small>
           </>
         ) : (
@@ -403,13 +413,18 @@ export function ChronoDial24h({ chrono, currentXp, level, title, windowLabel }) 
         <span>
           <i className="legPrev" /> Prior 24h
         </span>
+        {selectedHour !== null && onSelectHour && (
+          <button type="button" className="dialClearBtn" onClick={() => onSelectHour(null)}>
+            Clear {fmtHr(selectedHour)}
+          </button>
+        )}
       </div>
     </div>
   )
-}
+})
 
 /** Dual-Layer Comparative Wave Chart (Current luminous curve vs Previous dashed baseline). */
-function ComparativeWave({ wave, compareLabel }) {
+const ComparativeWave = memo(function ComparativeWave({ wave, compareLabel }) {
   const [hoverIdx, setHoverIdx] = useState(null)
   const cur = wave?.current || []
   const prev = wave?.previous || []
@@ -523,57 +538,123 @@ function ComparativeWave({ wave, compareLabel }) {
       </div>
     </div>
   )
+})
+
+/** Live 60fps Canvas FFT Spectrum Visualizer synced to Web Audio AnalyserNode. */
+function SpectrumCanvas({ playing, bars = 8, width = 34, height = 14 }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    canvas.width = width * dpr
+    canvas.height = height * dpr
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+
+    const bins = new Float32Array(bars)
+    const smooth = new Float32Array(bars)
+    let raf = 0
+
+    const draw = () => {
+      if (playing && !document.hidden) {
+        ambientSynth.getSpectrum(bins)
+      } else {
+        bins.fill(0)
+      }
+      ctx.clearRect(0, 0, width, height)
+      const style = getComputedStyle(document.documentElement)
+      const accent = style.getPropertyValue('--accent').trim() || '#36f5d6'
+      const violet = style.getPropertyValue('--cobalt').trim() || '#b88cff'
+      const gap = 1.6
+      const bw = (width - gap * (bars - 1)) / bars
+      for (let i = 0; i < bars; i++) {
+        const target = playing ? Math.max(0.14, bins[i]) : 0.14
+        smooth[i] += (target - smooth[i]) * 0.28
+        const bh = Math.max(2, smooth[i] * height)
+        ctx.fillStyle = i >= bars - 2 ? violet : accent
+        ctx.fillRect(i * (bw + gap), height - bh, bw, bh)
+      }
+      if (playing) raf = requestAnimationFrame(draw)
+    }
+
+    draw()
+    return () => cancelAnimationFrame(raf)
+  }, [playing, bars, width, height])
+
+  return <canvas ref={ref} className="fftCanvas" width={width} height={height} aria-hidden="true" />
 }
 
-/** Header Ambient Synth Control (Ghost in the Shell × Lain Web Audio soundtrack). */
+/** Header Wired Soundstage Player (Real FFT Spectrum + 4 Ghost/Lain Tracks + Rain & SFX controls). */
 export function AmbientAudioControl() {
   const [audio, setAudio] = useState(() => ambientSynth.getState())
   const [openMenu, setOpenMenu] = useState(false)
+  const wrapRef = useRef(null)
 
   useEffect(() => ambientSynth.subscribe(setAudio), [])
+
+  useEffect(() => {
+    if (!openMenu) return
+    const onDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpenMenu(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpenMenu(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [openMenu])
 
   if (!audio.supported) return null
   const activeTrack = AMBIENT_TRACKS.find((t) => t.id === audio.track) || AMBIENT_TRACKS[0]
 
   return (
-    <div className="ambientAudioWrap">
+    <div className={'ambientAudioWrap' + (audio.playing ? ' live' : '')} ref={wrapRef}>
       <button
         type="button"
         className={'ambientBtn' + (audio.playing ? ' playing' : '')}
         onClick={() => ambientSynth.toggle()}
-        title={audio.playing ? `Pause ${activeTrack.name}` : `Play ambient synth (${activeTrack.name})`}
+        title={audio.playing ? `Pause ${activeTrack.name}` : `Play ${activeTrack.name} soundstage`}
         aria-pressed={audio.playing}
         aria-label={audio.playing ? 'Pause ambient soundtrack' : 'Play Ghost in the Shell ambient soundtrack'}
       >
         {audio.playing ? (
-          <span className="eqBars" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
+          <SpectrumCanvas playing={audio.playing} bars={7} width={28} height={14} />
         ) : (
           <SpeakerSlash size={15} weight="bold" />
         )}
-        <span className="ambientLabel">{audio.playing ? activeTrack.name.split(' ')[0] : 'Synth'}</span>
+        <span className="ambientLabel">{audio.playing ? activeTrack.short || activeTrack.name : 'Sound'}</span>
       </button>
       <button
         type="button"
         className="ambientTuneBtn"
-        aria-label="Choose ambient soundtrack and volume"
+        aria-label="Choose ambient soundtrack, rain, and SFX settings"
         aria-expanded={openMenu}
         onClick={() => setOpenMenu((v) => !v)}
       >
-        <SpeakerHigh size={14} weight="bold" />
+        <Sliders size={14} weight="bold" />
       </button>
       {openMenu && (
-        <div className="ambientPopover" role="dialog" aria-label="Ambient soundtrack settings">
+        <div className="ambientPopover" role="dialog" aria-label="Wired Soundstage settings">
           <div className="ambientPopHead">
-            <span>WIRED AUDIO SYNTH</span>
+            <span>WIRED SOUNDSTAGE · DSP</span>
             <button type="button" onClick={() => setOpenMenu(false)} aria-label="Close audio menu">
               ×
             </button>
           </div>
+          {audio.playing && (
+            <div className="ambientNowPlaying">
+              <SpectrumCanvas playing={audio.playing} bars={18} width={236} height={24} />
+              <small>
+                <b>{activeTrack.name}</b> · {activeTrack.mood}
+              </small>
+            </div>
+          )}
           <div className="ambientTrackList">
             {AMBIENT_TRACKS.map((tr) => (
               <button
@@ -585,13 +666,18 @@ export function AmbientAudioControl() {
                   else ambientSynth.play(tr.id)
                 }}
               >
-                <b>{tr.name}</b>
+                <div className="ambientTrackRow">
+                  <b>{tr.name}</b>
+                  <span className="ambientMoodTag">{tr.bpm ? `${tr.bpm} BPM` : 'PURE'}</span>
+                </div>
                 <small>{tr.subtitle}</small>
               </button>
             ))}
           </div>
           <label className="ambientVolRow">
-            <span>Volume ({Math.round(audio.volume * 100)}%)</span>
+            <span>
+              Master Level <b>{Math.round(audio.volume * 100)}%</b>
+            </span>
             <input
               type="range"
               min="0.05"
@@ -601,6 +687,33 @@ export function AmbientAudioControl() {
               onChange={(e) => ambientSynth.setVolume(Number(e.target.value))}
             />
           </label>
+          <label className="ambientVolRow">
+            <span>
+              Neo-Tokyo Rain <b>{Math.round(audio.rain * 100)}%</b>
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={audio.rain}
+              onChange={(e) => ambientSynth.setRain(Number(e.target.value))}
+            />
+          </label>
+          <div className="ambientSfxRow">
+            <span>
+              <b>Cybernetic UI SFX</b>
+              <small>Soft optic chimes on approvals &amp; steps</small>
+            </span>
+            <button
+              type="button"
+              className={'sfxTogglePill' + (audio.sfx ? ' on' : '')}
+              aria-pressed={audio.sfx}
+              onClick={() => ambientSynth.setSfx(!audio.sfx)}
+            >
+              {audio.sfx ? 'ON' : 'OFF'}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -658,7 +771,7 @@ export function TrendGoalsBar({ trendGoals, onAskNeon }) {
 }
 
 /** Signature Asymmetric Chrono-Horizon Hero (Overview Top). */
-export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
+export function ChronoHorizonHero({ comp, doc, onLeague, onInfo, selectedHour = null, onSelectHour }) {
   const { player } = doc || {}
   const { stage, level, title, layerTag, stepSize, intoLevel, remaining, progress } = avatar(player)
   const name = playerName(player)
@@ -671,7 +784,7 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
   const kpis = [
     { Icon: Lightning, label: `${comp.window.short} XP`, value: cur.xp, delta: d.xp },
     { Icon: Robot, label: 'Autonomy', value: `${autoGoal?.current ?? 0}×`, raw: true, sub: 'units / ask' },
-    { Icon: ChatsCircle, label: 'Interjections', value: cur.interactions, delta: d.interactions },
+    { Icon: ChatsCircle, label: 'Interjections', value: cur.interactions, delta: d.interactions, invert: true },
     { Icon: CheckSquare, label: 'Tasks done', value: cur.tasksDone, delta: d.tasksDone },
   ]
 
@@ -679,7 +792,7 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
     <section className="chronoHero">
       <div className="chronoHeroLeft">
         <div className="chronoKpis">
-          {kpis.map(({ Icon, label, value, delta, raw, sub }) => (
+          {kpis.map(({ Icon, label, value, delta, invert, raw, sub }) => (
             <div className="chronoKpi" key={label}>
               <div className="chronoKpiHead">
                 <Icon size={15} weight="bold" />
@@ -687,7 +800,7 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
               </div>
               <div className="chronoKpiVal">
                 <strong>{raw ? value : format(value)}</strong>
-                {delta ? <DeltaPill delta={delta} /> : sub ? <small className="kpiSubTag">{sub}</small> : null}
+                {delta ? <DeltaPill delta={delta} invert={invert} /> : sub ? <small className="kpiSubTag">{sub}</small> : null}
               </div>
             </div>
           ))}
@@ -702,6 +815,8 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
           level={level}
           title={title}
           windowLabel={comp.window.label}
+          selectedHour={selectedHour}
+          onSelectHour={onSelectHour}
         />
         <div className="chronoPilotFoot">
           <button type="button" className="chronoPilotRow" onClick={onLeague}>
@@ -1291,232 +1406,5 @@ export function QualityObservatory({ comp, manager, stamps = {}, onStamp, onOpen
         </div>
       </div>
     </section>
-  )
-}
-
-/** Live Board Atelier Customizer Modal (Themes, Custom Accent, Frame Craft, Density, Modules & Goals). */
-export function StudioCustomizer({ prefs, onUpdate, onReset, onEditMetrics }) {
-  const moveModule = (id, dir) => {
-    const arr = [...prefs.moduleOrder]
-    const i = arr.indexOf(id)
-    const j = i + dir
-    if (i < 0 || j < 0 || j >= arr.length) return
-    ;[arr[i], arr[j]] = [arr[j], arr[i]]
-    onUpdate({ moduleOrder: arr })
-  }
-  const toggleModule = (id) => {
-    const hidden = new Set(prefs.hiddenModules)
-    if (hidden.has(id)) hidden.delete(id)
-    else hidden.add(id)
-    onUpdate({ hiddenModules: [...hidden] })
-  }
-
-  return (
-    <div className="studioDrawer">
-      <div className="eyebrow">
-        <PaintBrushBroad size={18} weight="duotone" />
-        Personal Board Atelier
-      </div>
-      <h2>Customize your instrument</h2>
-      <p>Tailor aesthetics, frame geometry, default comparative window, visible modules, and daily targets live.</p>
-
-      <div className="studioSection">
-        <span className="studioLabel">Architectural Theme</span>
-        <div className="themeCardGrid">
-          {STUDIO_THEMES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={'themeCard' + (prefs.theme === t.id ? ' active' : '')}
-              aria-pressed={prefs.theme === t.id}
-              onClick={() => onUpdate({ theme: t.id })}
-            >
-              <div className="themeSwatchStrip">
-                {t.swatches.map((c, idx) => (
-                  <span key={idx} style={{ background: c }} />
-                ))}
-              </div>
-              <b>{t.name}</b>
-              <small>{t.tagline}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="studioSection">
-        <span className="studioLabel">Custom Accent Override</span>
-        <div className="accentRow">
-          {ACCENT_PRESETS.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              className={'accentDotBtn' + (prefs.accent === a.id ? ' active' : '')}
-              aria-pressed={prefs.accent === a.id}
-              onClick={() => onUpdate({ accent: a.id })}
-              title={a.label}
-            >
-              <i style={{ background: a.dot }} />
-              <span>{a.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="studioSplit">
-        <div className="studioSection">
-          <span className="studioLabel">Frame Geometry</span>
-          <div className="segChoice">
-            {FRAME_STYLES.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={prefs.frame === f.id}
-                onClick={() => onUpdate({ frame: f.id })}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="studioSection">
-          <span className="studioLabel">Layout Density</span>
-          <div className="segChoice">
-            {DENSITY_MODES.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                aria-pressed={prefs.density === d.id}
-                onClick={() => onUpdate({ density: d.id })}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="studioSection">
-        <span className="studioLabel">Default Rolling Window</span>
-        <div className="segChoice">
-          {PERIOD_OPTIONS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={prefs.defaultWindow === p.id}
-              onClick={() => onUpdate({ defaultWindow: p.id })}
-            >
-              {p.short}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="studioSection">
-        <span className="studioLabel">Personal Daily Targets</span>
-        <div className="goalSliders">
-          <label className="sliderRow">
-            <div className="sliderHead">
-              <b>Daily XP Goal</b>
-              <span className="sliderVal">
-                <b>{prefs.dailyXpGoal} XP</b>
-              </span>
-            </div>
-            <input
-              type="range"
-              min="30"
-              max="500"
-              step="10"
-              value={prefs.dailyXpGoal}
-              onChange={(e) => onUpdate({ dailyXpGoal: Number(e.target.value) })}
-            />
-          </label>
-          <label className="sliderRow">
-            <div className="sliderHead">
-              <b>High-Leverage Focus Target</b>
-              <span className="sliderVal">
-                <b>{prefs.highLeverageGoal}%</b>
-              </span>
-            </div>
-            <input
-              type="range"
-              min="40"
-              max="95"
-              step="5"
-              value={prefs.highLeverageGoal}
-              onChange={(e) => onUpdate({ highLeverageGoal: Number(e.target.value) })}
-            />
-          </label>
-          <label className="sliderRow">
-            <div className="sliderHead">
-              <b>Verified Improvements / Day Goal</b>
-              <span className="sliderVal">
-                <b>{prefs.improvementsGoal}</b>
-              </span>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="10"
-              step="1"
-              value={prefs.improvementsGoal}
-              onChange={(e) => onUpdate({ improvementsGoal: Number(e.target.value) })}
-            />
-          </label>
-        </div>
-      </div>
-
-      <div className="studioSection">
-        <span className="studioLabel">Overview Module Order &amp; Visibility</span>
-        <div className="moduleOrderList">
-          {prefs.moduleOrder.map((id, idx) => {
-            const meta = MODULE_CATALOG.find((m) => m.id === id)
-            if (!meta) return null
-            const hidden = prefs.hiddenModules.includes(id)
-            return (
-              <div className={'moduleOrderRow' + (hidden ? ' isHidden' : '')} key={id}>
-                <span>{meta.label}</span>
-                <div className="moduleOrderBtns">
-                  <button
-                    type="button"
-                    aria-label={'Move ' + meta.label + ' up'}
-                    disabled={idx === 0}
-                    onClick={() => moveModule(id, -1)}
-                  >
-                    <ArrowUp size={13} weight="bold" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={'Move ' + meta.label + ' down'}
-                    disabled={idx === prefs.moduleOrder.length - 1}
-                    onClick={() => moveModule(id, 1)}
-                  >
-                    <ArrowDown size={13} weight="bold" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={(hidden ? 'Show ' : 'Hide ') + meta.label}
-                    aria-pressed={!hidden}
-                    onClick={() => toggleModule(id)}
-                  >
-                    {hidden ? <EyeSlash size={14} /> : <Eye size={14} />}
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className="actions">
-        {onEditMetrics && (
-          <button type="button" className="outline" onClick={onEditMetrics}>
-            <Sliders size={15} weight="bold" /> Scorecard weights
-          </button>
-        )}
-        <button type="button" className="outline" onClick={onReset}>
-          <ArrowCounterClockwise size={15} weight="bold" /> Reset defaults
-        </button>
-      </div>
-    </div>
   )
 }

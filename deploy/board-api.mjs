@@ -3,6 +3,24 @@ function isJsonContentType(request) {
   return ct.split(';')[0].trim().toLowerCase() === 'application/json'
 }
 
+function fnv1aHex(str) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+function etagMatches(request, etag) {
+  const inm = request.headers.get('If-None-Match')
+  if (!inm || !etag) return false
+  return inm
+    .split(',')
+    .map((s) => s.trim())
+    .some((tag) => tag === '*' || tag === etag || tag.replace(/^W\//, '') === etag.replace(/^W\//, ''))
+}
+
 const VALID_QUALITY_RATINGS = new Set(['', 'craft', 'solid', 'rework'])
 
 async function readQualityStamps(db) {
@@ -57,7 +75,12 @@ export async function threadwatch(request, db, reply) {
     return result ? reply(JSON.parse(result.data)) : reply({ error: 'No completed review' }, 404)
   }
   if (path === '/api/threads/manager/chat' && request.method === 'GET') {
-    return reply(await readManagerChat(db))
+    const chat = await readManagerChat(db)
+    const etag = `W/"mc-${fnv1aHex(JSON.stringify(chat.messages.map((m) => [m.id, m.status, m.answeredAt])))}"`
+    if (etagMatches(request, etag)) {
+      return reply(null, 304, { ETag: etag, 'Cache-Control': 'private, no-cache' })
+    }
+    return reply(chat, 200, { ETag: etag, 'Cache-Control': 'private, no-cache' })
   }
   if (path === '/api/threads/manager/chat' && request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin || !isJsonContentType(request)) {
@@ -81,7 +104,12 @@ export async function threadwatch(request, db, reply) {
     return reply({ ok: true, id, ...chat })
   }
   if (path === '/api/threads/quality' && request.method === 'GET') {
-    return reply({ stamps: await readQualityStamps(db) })
+    const stamps = await readQualityStamps(db)
+    const etag = `W/"q-${fnv1aHex(JSON.stringify(Object.entries(stamps).sort()))}"`
+    if (etagMatches(request, etag)) {
+      return reply(null, 304, { ETag: etag, 'Cache-Control': 'private, no-cache' })
+    }
+    return reply({ stamps }, 200, { ETag: etag, 'Cache-Control': 'private, no-cache' })
   }
   if (path === '/api/threads/quality' && request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin || !isJsonContentType(request)) {
@@ -117,14 +145,62 @@ export async function threadwatch(request, db, reply) {
       .run()
     return reply({ ok: true })
   }
+  if (path === '/api/threads/batch' && request.method === 'GET') {
+    const rawDays = (url.searchParams.get('days') || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    const uniqueDays = [...new Set(rawDays)].slice(0, 14)
+    if (!uniqueDays.length) return reply({ docs: {} }, 200, { 'Cache-Control': 'private, no-cache' })
+    const placeholders = uniqueDays.map(() => '?').join(',')
+    const meta = await db
+      .prepare(`select day, updated from days where day in (${placeholders})`)
+      .bind(...uniqueDays)
+      .all()
+    const metaSig = (meta?.results || [])
+      .map((r) => `${r.day}:${r.updated || 0}`)
+      .sort()
+      .join('|')
+    const etag = `W/"b-${fnv1aHex(metaSig)}"`
+    if (etagMatches(request, etag)) {
+      return reply(null, 304, { ETag: etag, 'Cache-Control': 'private, no-cache' })
+    }
+    const rows = await db
+      .prepare(`select day, updated, data from days where day in (${placeholders})`)
+      .bind(...uniqueDays)
+      .all()
+    const docs = {}
+    for (const r of rows?.results || []) {
+      if (r?.day && r?.data) {
+        try {
+          docs[r.day] = { ...JSON.parse(r.data), updated: r.updated }
+        } catch {}
+      }
+    }
+    return reply({ docs }, 200, { ETag: etag, 'Cache-Control': 'private, no-cache' })
+  }
   if (path !== '/api/threads' || request.method !== 'GET') return reply({ error: 'Not found' }, 404)
   const [days, seen] = await db.batch([
     db.prepare('select day,updated from days order by day desc limit 366'),
     db.prepare('select id from seen where at>unixepoch()-86400*366'),
   ])
-  const day = url.searchParams.get('day') || days.results[0]?.day
-  if (!day || !days.results.some((x) => x.day === day)) return reply({ error: 'No activity for that day' }, 404)
+  const dayList = days.results || []
+  const day = url.searchParams.get('day') || dayList[0]?.day
+  const dayRow = day ? dayList.find((x) => x.day === day) : null
+  if (!day || !dayRow) return reply({ error: 'No activity for that day' }, 404)
+  const seenIds = (seen.results || []).map((r) => r.id)
+  const seenSig = fnv1aHex(seenIds.slice().sort().join(','))
+  const topRow = dayList[0]
+  const etag = `W/"t-${day}-${dayRow.updated || 0}-${dayList.length}-${topRow?.day || ''}:${topRow?.updated || 0}-${seenIds.length}-${seenSig}"`
+  if (etagMatches(request, etag)) {
+    return reply(null, 304, { ETag: etag, 'Cache-Control': 'private, no-cache' })
+  }
   const record = await db.prepare('select data from days where day=?').bind(day).first()
   const snapshot = JSON.parse(record.data)
-  return reply({ ...snapshot, days: days.results.map((r) => r.day), seen: seen.results.map((r) => r.id) })
+  const dayUpdated = Object.fromEntries(dayList.map((r) => [r.day, r.updated || 0]))
+  return reply(
+    { ...snapshot, updated: dayRow.updated || snapshot.updated || 0, days: dayList.map((r) => r.day), dayUpdated, seen: seenIds },
+    200,
+    { ETag: etag, 'Cache-Control': 'private, no-cache' },
+  )
 }

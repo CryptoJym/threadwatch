@@ -22,6 +22,8 @@ import {
 } from '@phosphor-icons/react'
 import { avatar, skins, race, perDay, simulateStandings } from './levels.mjs'
 import { format, totals } from './model.mjs'
+import { deriveManager, computeCustomScore } from './manager-model.mjs'
+import { ambientSynth } from './synth.mjs'
 
 export const CREST_THEMES = ['Alpine', 'Emerald', 'Cobalt', 'Summit']
 
@@ -1056,5 +1058,110 @@ export function CelebrateBurst({ event }) {
         </span>
       </div>
     </div>
+  )
+}
+
+/** Scaling-curve Level-Up banner with optional pentatonic chime. */
+export function LevelUp({ doc, live, onLeague }) {
+  const scaled = doc.player ? avatar(doc.player) : null
+  const level = scaled?.level
+  const [notice, set] = useState(null)
+  useEffect(() => {
+    if (!level || !live) return
+    try {
+      const last = Number(localStorage.getItem('tw.avatar.scaledLevel'))
+      if (last && level > last) {
+        set(level)
+        ambientSynth.playSfx('clear')
+      }
+      if (level > last) localStorage.setItem('tw.avatar.scaledLevel', level)
+    } catch {}
+  }, [level, live])
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => set(null), 9000)
+    return () => clearTimeout(t)
+  }, [notice])
+  return notice && live ? (
+    <button
+      className="levelUp"
+      role="status"
+      onClick={() => {
+        set(null)
+        onLeague()
+      }}
+    >
+      <Portrait stage={avatar(doc.player).stage} player={doc.player} />
+      <span>
+        <b>Level {notice} reached</b>
+        <small>
+          {skins.find((s) => s[1] === notice)?.[0]
+            ? avatar(doc.player).title + ' unlocked'
+            : 'See your progress'}
+        </small>
+      </span>
+      <ArrowRight />
+    </button>
+  ) : null
+}
+
+/** Lightweight Overview Focus Strip (keeps heavy FocusDashboard lazy-loaded). */
+export function FocusStrip({ doc, weights, onOpenFocus }) {
+  const manager = useMemo(() => deriveManager(doc), [doc])
+  const custom = useMemo(() => computeCustomScore(manager, doc, weights), [manager, doc, weights])
+  const highLeverageShare = Math.round(
+    100 *
+      (manager.buckets || [])
+        .filter((b) => b.highLeverage)
+        .reduce((sum, b) => sum + Number(b.actualShare || 0), 0),
+  )
+  const impCount = (manager.improvements || []).length
+  const sc = manager.scorecard || {}
+  return (
+    <button className="focusStrip" onClick={onOpenFocus}>
+      <div className="focusStripBrand">
+        <span className="focusStripIcon">
+          <Sparkle weight="fill" />
+        </span>
+        <div>
+          <b>
+            Neon Manager · Personal Score {custom.composite}
+            <span className="focusUnit">/100</span>
+          </b>
+          <small>
+            {manager.agent?.standingSession
+              ? `Standing Gemini 4 Neon (xhigh) · Cycle #${manager.agent.cycleCount}`
+              : sc.source === 'baseline'
+                ? 'Baseline personal manager score'
+                : 'Live focus & efficiency preview'}
+          </small>
+        </div>
+      </div>
+      <div className="focusStripPills">
+        <span>
+          <small>Efficiency</small>
+          <b>{sc.efficiency ?? 0}</b>
+        </span>
+        <span>
+          <small>Quality</small>
+          <b>{sc.quality ?? 0}</b>
+        </span>
+        <span>
+          <small>Focus</small>
+          <b>{sc.focus ?? 0}</b>
+        </span>
+        <span>
+          <small>High-leverage</small>
+          <b>{highLeverageShare}%</b>
+        </span>
+        <span>
+          <small>Improvements</small>
+          <b>{impCount}</b>
+        </span>
+      </div>
+      <span className="focusStripCta">
+        Open Focus <ArrowRight weight="bold" />
+      </span>
+    </button>
   )
 }

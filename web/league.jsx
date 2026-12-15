@@ -30,9 +30,10 @@ import {
   PodiumStage,
   RaceTrackSimulator,
   BadgeCabinet,
+  LevelUp,
 } from './gamify.jsx'
 
-export { Portrait, playerName }
+export { Portrait, playerName, LevelUp }
 
 const stamp = (day) => dateLabel(day, { month: 'short', day: 'numeric' })
 const projectName = (key) =>
@@ -101,46 +102,6 @@ export function PlayerDock({ doc, onLeague, onInfo, xp }) {
       </div>
     </div>
   )
-}
-
-export function LevelUp({ doc, live, onLeague }) {
-  const scaled = doc.player ? avatar(doc.player) : null
-  const level = scaled?.level
-  const [notice, set] = useState(null)
-  useEffect(() => {
-    if (!level || !live) return
-    try {
-      const last = Number(localStorage.getItem('tw.avatar.scaledLevel'))
-      if (last && level > last) set(level)
-      if (level > last) localStorage.setItem('tw.avatar.scaledLevel', level)
-    } catch {}
-  }, [level, live])
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => set(null), 9000)
-    return () => clearTimeout(t)
-  }, [notice])
-  return notice && live ? (
-    <button
-      className="levelUp"
-      role="status"
-      onClick={() => {
-        set(null)
-        onLeague()
-      }}
-    >
-      <Portrait stage={avatar(doc.player).stage} player={doc.player} />
-      <span>
-        <b>Level {notice} reached</b>
-        <small>
-          {skins.find((s) => s[1] === notice)?.[0]
-            ? avatar(doc.player).title + ' unlocked'
-            : 'See your progress'}
-        </small>
-      </span>
-      <ArrowRight />
-    </button>
-  ) : null
 }
 
 function Hero({ player, info }) {

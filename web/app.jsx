@@ -1,11 +1,12 @@
-import { WorkHistory } from './history.jsx'
-import { PlayerDock, Portrait, League, LevelUp, Method, Rival } from './league.jsx'
 import {
   useCabinetSkin,
   SkinSwitcher,
   DailyQuestDeck,
   ThreadBounty,
   CelebrateBurst,
+  Portrait,
+  LevelUp,
+  FocusStrip,
 } from './gamify.jsx'
 import {
   useStudioPrefs,
@@ -15,10 +16,11 @@ import {
   WorkflowsMatrix,
   QualityObservatory,
   QualityStampBar,
-  StudioCustomizer,
   AmbientAudioControl,
   TrendGoalsBar,
 } from './atelier.jsx'
+import { WiredBackdrop } from './wired-bg.jsx'
+import { ambientSynth } from './synth.mjs'
 import { computeWindowComparison, shiftDayIso } from './windows.mjs'
 import {
   computeWorkQuality,
@@ -27,23 +29,18 @@ import {
   analyzeThreadFriction,
 } from './quality.mjs'
 import {
-  FocusDashboard,
-  FocusStrip,
-  SelfMetricsEditor,
   deriveManager,
   computeCustomScore,
   loadSavedWeights,
   normalizeWeights,
-} from './manager.jsx'
-import { avatar, skins, xpForLevel, xpStepForLevel } from './levels.mjs'
-import { useState, useRef, useEffect, useMemo } from 'react'
+} from './manager-model.mjs'
+import { avatar, skins, xpForLevel } from './levels.mjs'
+import { useState, useRef, useEffect, useMemo, lazy, Suspense, memo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CheckCircle,
   ChatsCircle,
   Stack,
-  TreeStructure,
-  Lightning,
   Trophy,
   CalendarBlank,
   ArrowUpRight,
@@ -52,16 +49,13 @@ import {
   Laptop,
   FadersHorizontal,
   BellRinging,
-  GitBranch,
   CaretLeft,
   ArrowCounterClockwise,
   MagnifyingGlass,
   Sparkle,
   Check,
   X,
-  CheckSquare,
   ArrowRight,
-  Info,
   Circle,
   CaretRight,
   CaretDown,
@@ -75,6 +69,7 @@ import {
   Copy,
   PaintBrushBroad,
   Brain,
+  Lightning,
 } from '@phosphor-icons/react'
 import {
   ago,
@@ -88,12 +83,111 @@ import {
   projectKey,
   format,
   totals,
-  series,
   visible,
   states,
   reviews,
   resolveReviewNav,
 } from './model.mjs'
+
+// Lazy-loaded secondary tabs & heavy modals (code-split into immutable content-hashed chunks)
+const WorkHistory = lazy(() => import('./history.jsx').then((m) => ({ default: m.WorkHistory })))
+const League = lazy(() => import('./league.jsx').then((m) => ({ default: m.League })))
+const Method = lazy(() => import('./league.jsx').then((m) => ({ default: m.Method })))
+const Rival = lazy(() => import('./league.jsx').then((m) => ({ default: m.Rival })))
+const FocusDashboard = lazy(() => import('./manager.jsx').then((m) => ({ default: m.FocusDashboard })))
+const SelfMetricsEditor = lazy(() => import('./manager.jsx').then((m) => ({ default: m.SelfMetricsEditor })))
+const StudioCustomizer = lazy(() => import('./studio-modal.jsx'))
+const CommandPalette = lazy(() => import('./command.jsx'))
+
+const SNAPSHOT_CACHE_KEY = 'tw.snapshotCache.v2'
+const PAST_DAY_CACHE_KEY = 'tw.pastDayCache.v1'
+const API_MODE_CACHE_KEY = 'tw.apiMode.v1'
+
+function readCachedMode() {
+  try {
+    const m = localStorage.getItem(API_MODE_CACHE_KEY)
+    if (m === 'single' || m === 'v1') return m
+  } catch {}
+  return 'detect'
+}
+
+function readCachedSnapshot() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (parsed && parsed.doc && typeof parsed.doc === 'object' && Array.isArray(parsed.doc.threads)) {
+      return parsed
+    }
+  } catch {}
+  return null
+}
+
+function saveCachedSnapshot(doc, etag = '') {
+  try {
+    if (!doc?.day) return
+    localStorage.setItem(SNAPSHOT_CACHE_KEY, JSON.stringify({ doc, etag, savedAt: Date.now() }))
+  } catch {}
+}
+
+function readPastDayCache() {
+  try {
+    const raw = localStorage.getItem(PAST_DAY_CACHE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writePastDayCache(cache) {
+  try {
+    // Keep at most 14 most-recent cached days so localStorage stays compact & fast
+    const entries = Object.entries(cache)
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, 14)
+    localStorage.setItem(PAST_DAY_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)))
+  } catch {}
+}
+
+function PanelFallback() {
+  return (
+    <div className="panelSkeleton" role="status" aria-label="Loading module">
+      <div className="skelBar skelLg" />
+      <div className="skelGrid">
+        <div className="skelCard" />
+        <div className="skelCard" />
+        <div className="skelCard" />
+      </div>
+    </div>
+  )
+}
+
+function BootSkeleton() {
+  return (
+    <main className="wrap bootSkeleton" role="status" aria-label="Opening Threadwatch">
+      <div className="skelTopBar">
+        <div className="skelBar skelMd" />
+        <div className="skelBar skelSm" />
+      </div>
+      <div className="skelHero">
+        <div className="skelKpis">
+          <div className="skelKpi" />
+          <div className="skelKpi" />
+          <div className="skelKpi" />
+          <div className="skelKpi" />
+        </div>
+        <div className="skelWave" />
+      </div>
+      <div className="skelGrid">
+        <div className="skelCard" />
+        <div className="skelCard" />
+        <div className="skelCard" />
+      </div>
+    </main>
+  )
+}
 
 const palette = {
   Codex: '#107d63',
@@ -162,131 +256,6 @@ function Dialog({ close, children, title }) {
     </dialog>
   )
 }
-function Trend({ times, live }) {
-  const { data, end, width } = series(times, live),
-    [hover, set] = useState(null)
-  const max = Math.max(3, ...data),
-    slots = (end * 60) / width
-  const w = 1000,
-    h = 96
-  const x = (i) => (w * i) / slots,
-    y = (v) => h - 8 - (v * (h - 23)) / max
-  const points = [0, ...data]
-  let path = 'M0 ' + y(0)
-  for (let i = 1; i < points.length; i++) {
-    const mid = (x(i - 1) + x(i)) / 2
-    path +=
-      ' C' + mid + ' ' + y(points[i - 1]) + ' ' + mid + ' ' + y(points[i]) + ' ' + x(i) + ' ' + y(points[i])
-  }
-  const position = (i) => x(i) / 10 + '%',
-    last = data.length
-  const show = hover !== null && hover > 0 && hover <= last
-  const fmt = (m) =>
-    (Math.floor(m / 60) % 12 || 12) + (m % 60 ? ':' + (m % 60) : '') + (m >= 720 && m < 1440 ? ' pm' : ' am')
-  return (
-    <div className="timeline">
-      <div
-        className="plot"
-        role="img"
-        aria-label={
-          'Interactions by quarter hour. ' +
-          data
-            .map((v, i) => (v ? fmt(i * width) + ' ' + v : ''))
-            .filter(Boolean)
-            .join(', ')
-        }
-        onPointerMove={(e) => {
-          let b = e.currentTarget.getBoundingClientRect()
-          set(Math.max(1, Math.ceil(((e.clientX - b.left) / b.width) * slots)))
-        }}
-        onPointerLeave={() => set(null)}
-      >
-        <svg
-          width="100%"
-          height="100%"
-          viewBox={'0 0 ' + w + ' ' + h}
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id="tint" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" style={{ stopColor: 'var(--chart-stroke)', stopOpacity: 0.4 }} />
-              <stop offset="100%" style={{ stopColor: 'var(--chart-stroke)', stopOpacity: 0.03 }} />
-            </linearGradient>
-          </defs>
-          {[0, 1, 2].map((i) => (
-            <path
-              key={i}
-              d={'M0 ' + y((max * i) / 2) + 'H1000'}
-              stroke="var(--chart-grid)"
-              strokeDasharray={i ? '3 5' : ''}
-              opacity=".3"
-            />
-          ))}
-          <path d={path + ' V' + h + ' H0 Z'} fill="url(#tint)" />
-          <path
-            d={path}
-            vectorEffect="non-scaling-stroke"
-            fill="none"
-            stroke="var(--chart-stroke)"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        </svg>
-        {live && <span className="nowline" style={{ left: position(last) }} />}
-        <span
-          className="point"
-          style={{ left: position(show ? hover : last), top: (y(points[show ? hover : last]) / h) * 100 + '%' }}
-        />
-        {show && (
-          <span className="tt" style={{ left: 'clamp(68px,' + position(hover) + ',calc(100% - 68px))' }}>
-            {fmt((hover - 1) * width)} · {word(data[hover - 1], 'message')}
-          </span>
-        )}
-      </div>
-      <div className="ticks">
-        {Array.from({ length: end % 6 === 0 ? 7 : (end % 4 === 0 ? 4 : end / 2) + 1 }, (_, i) => {
-          let n = end % 6 === 0 ? 6 : end % 4 === 0 ? 4 : end / 2
-          return <span key={i}>{fmt(Math.round((end * 60 * i) / n / 15) * 15)}</span>
-        })}
-      </div>
-    </div>
-  )
-}
-function Score({ rows, live, onInfo, onLeague, doc }) {
-  const s = totals(rows)
-  const metrics = [
-    [GitBranch, 'Threads', s.threads],
-    [ChatsCircle, 'Interactions', s.asks],
-    [CheckSquare, 'Tasks done', s.done],
-    [TreeStructure, 'Subtasks done', s.steps],
-  ]
-  return (
-    <section className="score">
-      <div className="pace">
-        <div className="metrics">
-          {metrics.map(([Icon, label, value]) => (
-            <div className="metric" key={label}>
-              <div>
-                <Icon size={17} weight="bold" />
-                {label}
-              </div>
-              <strong>
-                {format(value)}
-                {label === 'Threads' && s.direct !== s.threads && (
-                  <small className="direct">{s.direct} direct</small>
-                )}
-              </strong>
-            </div>
-          ))}
-        </div>
-        <Trend times={s.prompts} live={live} />
-      </div>
-      <PlayerDock doc={doc} onInfo={onInfo} onLeague={onLeague} xp={s.xp} />
-    </section>
-  )
-}
 function Ticker({ items, open, review, index, onIndex }) {
   const [localIndex, setLocalIndex] = useState(0),
     [pause, setPause] = useState(false)
@@ -312,7 +281,7 @@ function Ticker({ items, open, review, index, onIndex }) {
       onBlur={() => setPause(false)}
     >
       <button onClick={review} className="tickerCount">
-        <BellRinging size={18} weight="duotone" />
+        <BellRinging size={17} weight="duotone" />
         {n} to review
       </button>
       <button className="news" onClick={() => open(t, { fromQueue: true, queueIndex: idx })} key={t.id}>
@@ -321,6 +290,15 @@ function Ticker({ items, open, review, index, onIndex }) {
           {t.status === 'done' ? 'finished' : t.error ? 'hit an error' : 'stopped'} · {ago(t.last)}
         </span>
         <ArrowUpRight weight="bold" />
+      </button>
+      <button
+        type="button"
+        className="tickerSprintBtn"
+        onClick={() => open(t, { fromQueue: true, queueIndex: idx })}
+        title="Launch keyboard Review Sprint (A Approve, 1-3 Quality, Arrows Step)"
+      >
+        <Lightning size={13} weight="fill" />
+        Sprint
       </button>
       <div className="step">
         <button aria-label="Previous update" onClick={() => go((idx + n - 1) % n)}>
@@ -344,7 +322,7 @@ function Status({ t }) {
     </span>
   )
 }
-function Thread({ t, open, live, reviewed = false }) {
+const Thread = memo(function Thread({ t, open, live, reviewed = false }) {
   return (
     <button className={'thread st-rail-' + (reviewed ? 'done' : t.status)} onClick={() => open(t)}>
       <Agent agent={t.agent} />
@@ -372,7 +350,7 @@ function Thread({ t, open, live, reviewed = false }) {
       <span className="age">{live ? ago(t.last) : timeLabel(t.last)}</span>
     </button>
   )
-}
+})
 function Agents({ rows, pick, value, hosts, setHost, host }) {
   const agents = group(rows, (t) => t.agent).sort((a, b) => b[1].length - a[1].length)
   return (
@@ -520,56 +498,79 @@ function Detail({
   }, [t.id, t.day])
 
   useEffect(() => {
-    if (!reviewNav || !onStep) return
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (e.key === 'ArrowRight' && reviewNav.next) {
+      if (reviewNav && onStep && e.key === 'ArrowRight' && reviewNav.next) {
         e.preventDefault()
         onStep(reviewNav.next, reviewNav.nextIndex)
-      } else if (e.key === 'ArrowLeft' && reviewNav.prev) {
+      } else if (reviewNav && onStep && e.key === 'ArrowLeft' && reviewNav.prev) {
         e.preventDefault()
         onStep(reviewNav.prev, reviewNav.prevIndex)
+      } else if ((e.key === 'a' || e.key === 'A') && isReviewable && !seen && !busy) {
+        e.preventDefault()
+        mark(t, {
+          advanceTo: hasNext ? reviewNav.next : null,
+          nextQueueIndex: hasNext ? reviewNav.afterApproveIndex : 0,
+          closeAfter: Boolean(reviewNav && !hasNext),
+        })
+      } else if (onStamp && ['1', '2', '3'].includes(e.key)) {
+        e.preventDefault()
+        const ratings = ['craft', 'solid', 'rework']
+        const nextRating = ratings[Number(e.key) - 1]
+        onStamp(stampKey, qualityStamp === nextRating ? '' : nextRating)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [reviewNav, onStep])
+  }, [reviewNav, onStep, isReviewable, seen, busy, mark, t, hasNext, onStamp, stampKey, qualityStamp])
+
+  const queuePct = reviewNav?.total > 0 && reviewNav.inQueue ? Math.round((reviewNav.position / reviewNav.total) * 100) : 0
 
   return (
     <div ref={topRef} className="detailBody">
       {reviewNav && reviewNav.total > 0 && (
-        <div className="reviewQueueBar">
-          <span className="reviewQueueMeta">
-            <BellRinging size={14} weight="duotone" />
-            {reviewNav.inQueue ? (
-              <>
-                Review <strong>{reviewNav.position}</strong> of <strong>{reviewNav.total}</strong>
-              </>
-            ) : (
-              <>
-                <strong>{reviewNav.total}</strong> remaining to review
-              </>
-            )}
-          </span>
-          <div className="reviewQueueStep">
-            <button
-              type="button"
-              disabled={!hasPrev || busy}
-              onClick={() => hasPrev && onStep?.(reviewNav.prev, reviewNav.prevIndex)}
-              aria-label="Previous review item"
-            >
-              <CaretLeft /> Prev
-            </button>
-            <button
-              type="button"
-              disabled={!hasNext || busy}
-              onClick={() => hasNext && onStep?.(reviewNav.next, reviewNav.nextIndex)}
-              aria-label="Next review item"
-            >
-              Next <CaretRight />
-            </button>
+        <div className="reviewQueueWrap">
+          {reviewNav.inQueue && (
+            <div className="reviewProgressRail" aria-hidden="true">
+              <span style={{ width: `${Math.max(4, queuePct)}%` }} />
+            </div>
+          )}
+          <div className="reviewQueueBar">
+            <span className="reviewQueueMeta">
+              <BellRinging size={14} weight="duotone" />
+              {reviewNav.inQueue ? (
+                <>
+                  Review Sprint <strong>{reviewNav.position}</strong> of <strong>{reviewNav.total}</strong>
+                </>
+              ) : (
+                <>
+                  <strong>{reviewNav.total}</strong> remaining to review
+                </>
+              )}
+              <span className="reviewShortcutHint">
+                <kbd>A</kbd> Approve · <kbd>1-3</kbd> Rate · <kbd>←</kbd>/<kbd>→</kbd> Step
+              </span>
+            </span>
+            <div className="reviewQueueStep">
+              <button
+                type="button"
+                disabled={!hasPrev || busy}
+                onClick={() => hasPrev && onStep?.(reviewNav.prev, reviewNav.prevIndex)}
+                aria-label="Previous review item"
+              >
+                <CaretLeft /> Prev
+              </button>
+              <button
+                type="button"
+                disabled={!hasNext || busy}
+                onClick={() => hasNext && onStep?.(reviewNav.next, reviewNav.nextIndex)}
+                aria-label="Next review item"
+              >
+                Next <CaretRight />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1360,17 +1361,34 @@ function App() {
   })()
   const initialDeviceCode = new URLSearchParams(location.search).get('device_code') || ''
 
-  const [doc, setDoc] = useState(null),
-    [error, fail] = useState(''),
-    [requested, requestDay] = useState(''),
-    [tab, changeTab] = useState(() => (initialJoinCode ? 'League' : TAB_FROM_HASH[location.hash] || 'Overview'))
+  const cachedMode = useMemo(() => readCachedMode(), [])
+  const cachedSnap = useMemo(() => (cachedMode === 'single' ? readCachedSnapshot() : null), [cachedMode])
+  const initialPastDocs = useMemo(() => {
+    const cache = readPastDayCache()
+    const map = {}
+    for (const [d, entry] of Object.entries(cache)) {
+      if (entry?.doc) map[d] = entry.doc
+    }
+    return map
+  }, [])
+
+  const [doc, setDoc] = useState(() => {
+    if (cachedSnap?.doc) {
+      if (cachedSnap.doc.timezone) setZone(cachedSnap.doc.timezone)
+      return cachedSnap.doc
+    }
+    return null
+  })
+  const [error, fail] = useState('')
+  const [requested, requestDay] = useState('')
+  const [tab, changeTab] = useState(() => (initialJoinCode ? 'League' : TAB_FROM_HASH[location.hash] || 'Overview'))
   const [f, filters] = useState(defaultFilters),
     [dialog, modal] = useState(null),
     [tickerIndex, setTickerIndex] = useState(0),
     [all, showAll] = useState(false),
     [bump, reload] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [apiMode, setApiMode] = useState('detect') // detect | single | v1 | unauth
+  const [apiMode, setApiMode] = useState(() => cachedMode) // detect | single | v1 | unauth
   const [meData, setMeData] = useState(null)
   const [leagues, setLeagues] = useState([])
   const [activeLeagueId, setActiveLeagueId] = useState('')
@@ -1382,22 +1400,47 @@ function App() {
   const [savingMetrics, setSavingMetrics] = useState(false)
   const [studioPrefs, updateStudioPrefs, resetStudioPrefs] = useStudioPrefs()
   const [windowId, setWindowId] = useState(() => studioPrefs.defaultWindow || 'workday')
-  const [windowDocs, setWindowDocs] = useState({})
+  const [windowDocs, setWindowDocs] = useState(initialPastDocs)
   const [qualityStamps, setQualityStamps] = useState(loadQualityStamps)
   const [celebrate, setCelebrate] = useState(null)
   const [neonDraft, setNeonDraft] = useState({ prompt: '', context: null })
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [selectedHour, setSelectedHour] = useState(null)
+  const etagMapRef = useRef(cachedSnap?.etag && !requested ? { '': cachedSnap.etag } : {})
+  const qualityEtagRef = useRef('')
   const handledDeepLinkRef = useRef(false)
   const skin = studioPrefs.theme
   const setSkin = (nextTheme) => updateStudioPrefs({ theme: nextTheme })
   const askNeon = (prompt, context = null) => {
     modal(null)
+    setCmdOpen(false)
     setNeonDraft({ prompt, context })
     history.replaceState(null, '', location.pathname + (HASH_FROM_TAB.Focus || '#focus'))
     changeTab('Focus')
   }
 
+  // Global Cmd+K / Ctrl+K / '/' shortcut for Cybernetic Command Palette
+  useEffect(() => {
+    const onGlobalKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCmdOpen((v) => !v)
+        return
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !dialog) {
+        const tag = e.target?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return
+        e.preventDefault()
+        setCmdOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onGlobalKey)
+    return () => window.removeEventListener('keydown', onGlobalKey)
+  }, [dialog])
+
   const stampThreadQuality = (threadId, rating) => {
     if (!threadId) return
+    ambientSynth.playSfx('stamp')
     setQualityStamps((old) => {
       const next = { ...old }
       if (rating) next[threadId] = rating
@@ -1405,7 +1448,6 @@ function App() {
       saveQualityStamps(next)
       return next
     })
-    // Best-effort sync to local personal server sidecar if supported
     fetch('/api/threads/quality', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1413,11 +1455,17 @@ function App() {
     }).catch(() => {})
   }
 
-  // Hydrate server-side quality stamps in local personal mode when available
+  // Hydrate server-side quality stamps with ETag 304 support
   useEffect(() => {
     if (apiMode !== 'single') return
-    fetch('/api/threads/quality', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
+    const headers = qualityEtagRef.current ? { 'If-None-Match': qualityEtagRef.current } : {}
+    fetch('/api/threads/quality', { cache: 'no-cache', headers })
+      .then((r) => {
+        if (r.status === 304) return null
+        const et = r.headers.get('ETag')
+        if (et) qualityEtagRef.current = et
+        return r.ok ? r.json() : null
+      })
       .then((data) => {
         if (data && data.stamps && typeof data.stamps === 'object') {
           setQualityStamps((old) => {
@@ -1430,38 +1478,79 @@ function App() {
       .catch(() => {})
   }, [apiMode])
 
-  // Prefetch adjacent day snapshots for true rolling 24h / same-hour Workday / 3d / 7d comparatives
+  // Smart batch + localStorage-versioned prefetch for adjacent rolling windows (0 reqs when cached!)
   useEffect(() => {
     if (!doc?.day || (apiMode !== 'single' && apiMode !== 'v1')) return
     const avail = new Set(Array.isArray(doc.days) ? doc.days : [])
+    const dayUpdated = doc.dayUpdated || {}
     const lookback = windowId === '7d' ? 6 : windowId === '3d' ? 4 : 2
+    const cache = readPastDayCache()
     const needed = []
     for (let offset = 1; offset <= lookback; offset++) {
       const d = shiftDayIso(doc.day, -offset)
-      if (avail.has(d) && !windowDocs[d]) needed.push(d)
+      if (!avail.has(d)) continue
+      const serverUpd = Number(dayUpdated[d] || 0)
+      const memDoc = windowDocs[d]
+      const cached = cache[d]
+      const memUpd = Number(memDoc?.updated || cached?.updated || 0)
+      if (!memDoc || (serverUpd > 0 && memUpd < serverUpd)) {
+        needed.push(d)
+      }
     }
     if (!needed.length) return
     const controller = new AbortController()
-    const endpoint = apiMode === 'v1' ? '/api/v1/board' : '/api/threads'
-    Promise.allSettled(
-      needed.map(async (d) => {
-        const res = await fetch(`${endpoint}?day=${encodeURIComponent(d)}`, {
-          signal: controller.signal,
-          cache: 'no-store',
-        })
-        if (!res.ok) return null
-        return [d, await res.json()]
-      }),
-    ).then((results) => {
+    const fetchPast = async () => {
+      if (apiMode === 'single') {
+        try {
+          const res = await fetch(`/api/threads/batch?days=${encodeURIComponent(needed.join(','))}`, {
+            signal: controller.signal,
+            cache: 'no-cache',
+          })
+          if (res.ok) {
+            const json = await res.json()
+            if (json?.docs && typeof json.docs === 'object' && !controller.signal.aborted) {
+              const patch = json.docs
+              const nextCache = { ...readPastDayCache() }
+              for (const [d, item] of Object.entries(patch)) {
+                nextCache[d] = { updated: item?.updated || dayUpdated[d] || 0, doc: item }
+              }
+              writePastDayCache(nextCache)
+              if (Object.keys(patch).length) setWindowDocs((old) => ({ ...old, ...patch }))
+              return
+            }
+          }
+        } catch (err) {
+          if (err?.name === 'AbortError') return
+        }
+      }
+      // Fallback for v1 multiuser or servers without /batch
+      const endpoint = apiMode === 'v1' ? '/api/v1/board' : '/api/threads'
+      const results = await Promise.allSettled(
+        needed.map(async (d) => {
+          const res = await fetch(`${endpoint}?day=${encodeURIComponent(d)}`, {
+            signal: controller.signal,
+            cache: 'no-cache',
+          })
+          if (!res.ok) return null
+          return [d, await res.json()]
+        }),
+      )
       if (controller.signal.aborted) return
       const patch = {}
+      const nextCache = { ...readPastDayCache() }
       for (const r of results) {
-        if (r.status === 'fulfilled' && r.value) patch[r.value[0]] = r.value[1]
+        if (r.status === 'fulfilled' && r.value) {
+          const [d, item] = r.value
+          patch[d] = item
+          nextCache[d] = { updated: item?.updated || dayUpdated[d] || 0, doc: item }
+        }
       }
+      if (apiMode === 'single') writePastDayCache(nextCache)
       if (Object.keys(patch).length) setWindowDocs((old) => ({ ...old, ...patch }))
-    })
+    }
+    fetchPast()
     return () => controller.abort()
-  }, [doc?.day, apiMode, windowId])
+  }, [doc?.day, doc?.dayUpdated, apiMode, windowId])
 
   const windowComp = useMemo(
     () => computeWindowComparison({ doc, windowId, windowDocs }),
@@ -1515,6 +1604,9 @@ function App() {
           } catch {
             mode = 'single'
           }
+          try {
+            localStorage.setItem(API_MODE_CACHE_KEY, mode)
+          } catch {}
           if (!controller.signal.aborted && mode === 'single') setApiMode('single')
         }
         if (mode === 'v1' || mode === 'unauth') {
@@ -1552,11 +1644,18 @@ function App() {
         }
 
         const endpoint = mode === 'v1' ? '/api/v1/board' : '/api/threads'
+        const etagKey = requested || ''
+        const headers = mode === 'single' && etagMapRef.current[etagKey] ? { 'If-None-Match': etagMapRef.current[etagKey] } : {}
         const response = await fetch(endpoint + (requested ? '?day=' + requested : ''), {
           signal: controller.signal,
-          cache: 'no-store',
+          cache: 'no-cache',
           redirect: 'error',
+          headers,
         })
+        if (response.status === 304) {
+          if (!controller.signal.aborted) fail('')
+          return
+        }
         if (mode === 'v1' && response.status === 401) {
           if (!controller.signal.aborted) {
             setApiMode('unauth')
@@ -1565,8 +1664,10 @@ function App() {
           return
         }
         if (!response.ok) throw Error()
+        const nextEtag = response.headers.get('ETag') || ''
         const data = await response.json()
         if (!controller.signal.aborted) {
+          if (nextEtag) etagMapRef.current[etagKey] = nextEtag
           if (data.timezone) setZone(data.timezone)
           if (mode !== 'v1' && data.manager?.scorecard?.weights) {
             let hasStored = false
@@ -1579,6 +1680,7 @@ function App() {
             }
           }
           setDoc(data)
+          if (mode === 'single' && !requested) saveCachedSnapshot(data, nextEtag)
           fail('')
         }
 
@@ -1846,6 +1948,24 @@ function App() {
     modal(null)
   }
 
+  const derivedManager = useMemo(() => (doc ? deriveManager(doc) : null), [doc])
+  const customScoreObj = useMemo(
+    () => (doc && derivedManager ? computeCustomScore(derivedManager, doc, selfWeights) : { composite: 0, values: {} }),
+    [derivedManager, doc, selfWeights],
+  )
+  const metricValues = customScoreObj.values
+  const rows = useMemo(() => (doc ? visible(doc.threads, f) : []), [doc, f])
+  const base = useMemo(
+    () => (doc ? visible(doc.threads, { scope: f.scope, host: f.host, agent: f.agent }) : []),
+    [doc, f.scope, f.host, f.agent],
+  )
+  const affected = useMemo(
+    () => (doc ? visible([...doc.threads, ...(doc.carry || [])], { scope: f.scope, host: f.host, agent: f.agent }) : []),
+    [doc, f.scope, f.host, f.agent],
+  )
+  const queue = useMemo(() => (doc ? reviews(affected, doc.seen, false) : []), [affected, doc])
+  const display = useMemo(() => (doc ? reviews(visible(affected, f), doc.seen, all) : []), [affected, f, doc, all])
+
   if (apiMode === 'unauth') {
     const targetRedirect = location.pathname + location.search + location.hash
     return (
@@ -1860,22 +1980,24 @@ function App() {
     )
   }
   if (!doc)
-    return (
+    return error ? (
       <main className="loading">
         <img width="42" src="/threads/mark.svg" alt="" />
-        <b>{error || 'Opening Threadwatch…'}</b>
-        {error && (
-          <button className="primary" onClick={() => location.reload()}>
-            Reload
-          </button>
-        )}
+        <b>{error}</b>
+        <button className="primary" onClick={() => location.reload()}>
+          Reload
+        </button>
       </main>
+    ) : (
+      <BootSkeleton />
     )
 
   const filter = (patch) => filters((old) => ({ ...old, ...patch }))
   const nav = (page) => {
+    ambientSynth.playSfx('tab')
     history.replaceState(null, '', location.pathname + (HASH_FROM_TAB[page] || ''))
     filters(defaultFilters)
+    setSelectedHour(null)
     modal(null)
     if (page === 'History') requestDay('')
     changeTab(page)
@@ -1885,20 +2007,12 @@ function App() {
   const availableDays = doc.days?.length ? doc.days : [doc.day]
   const changeDay = (d) => {
     requestDay(d === availableDays[0] ? '' : d)
+    setSelectedHour(null)
     modal(null)
     filters(defaultFilters)
   }
   const live = doc.day === today(),
     ix = Math.max(0, availableDays.indexOf(doc.day))
-  const rows = visible(doc.threads, f),
-    base = visible(doc.threads, { scope: f.scope, host: f.host, agent: f.agent })
-  const affected = visible([...doc.threads, ...(doc.carry || [])], {
-    scope: f.scope,
-    host: f.host,
-    agent: f.agent,
-  })
-  const queue = reviews(affected, doc.seen, false)
-  const display = reviews(visible(affected, f), doc.seen, all)
   const stale =
     live &&
     (Date.now() / 1000 - doc.published > 100 ||
@@ -1925,6 +2039,7 @@ function App() {
       : null
   const stepReview = (nextThread, nextIndex = 0) => {
     if (!nextThread) return
+    ambientSynth.playSfx('step')
     setTickerIndex(Math.max(0, nextIndex))
     modal({ type: 'thread', t: nextThread, fromQueue: true, queueIndex: Math.max(0, nextIndex) })
   }
@@ -1951,6 +2066,8 @@ function App() {
         redirect: 'error',
       })
       if (!r.ok) throw Error()
+      // Invalidate local ETag so immediate refresh sees updated seen list
+      delete etagMapRef.current[requested || '']
       setDoc((old) => ({
         ...old,
         seen: seen ? [...old.seen, t.review] : old.seen.filter((k) => k !== t.review),
@@ -1958,6 +2075,7 @@ function App() {
       if (seen) {
         const s = totals([t])
         const remainingAfter = Math.max(0, queue.length - (queue.some((x) => x.review === t.review) ? 1 : 0))
+        ambientSynth.playSfx(remainingAfter === 0 ? 'clear' : 'approve')
         setCelebrate({
           id: Date.now(),
           title: remainingAfter === 0 && opts.closeAfter ? 'Review Queue Clear!' : 'Thread Cleared',
@@ -2006,13 +2124,27 @@ function App() {
   )
   const activeLeague = leagues.find((l) => l.id === activeLeagueId) || leagues[0] || null
   const leagueDisplay = activeStandings || doc.league
-  const derivedManager = deriveManager(doc)
-  const metricValues = computeCustomScore(derivedManager, doc, selfWeights).values
   const meUser = meData?.user || meData
-  const windowThreads = tab === 'Overview' && windowId !== 'workday' ? visible(windowComp.threads, f) : rows
+  const baseWindowThreads = tab === 'Overview' && windowId !== 'workday' ? visible(windowComp.threads, f) : rows
+  const matchesSelectedHour = (t) => {
+    if (selectedHour === null) return true
+    const tsList = [...(Array.isArray(t.asks) ? t.asks : []), t.last].filter((x) => Number.isFinite(x))
+    return tsList.some((ts) => {
+      try {
+        const hr = Number(
+          new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: zone }).format(new Date(ts * 1000)),
+        ) % 24
+        return hr === selectedHour
+      } catch {
+        return new Date(ts * 1000).getHours() === selectedHour
+      }
+    })
+  }
+  const windowThreads = selectedHour !== null ? baseWindowThreads.filter(matchesSelectedHour) : baseWindowThreads
   const windowBase = tab === 'Overview' && windowId !== 'workday'
     ? visible(windowComp.threads, { scope: f.scope, host: f.host, agent: f.agent })
     : base
+  const fmtHourShort = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`)
 
   const renderOverviewStream = () => (
     <div className="columns" key="stream">
@@ -2066,7 +2198,7 @@ function App() {
               <b>Neon · Extra High</b>
               <small>
                 {derivedManager.agent?.standingSession
-                  ? `Standing cycle #${derivedManager.agent.cycleCount} · Score ${computeCustomScore(derivedManager, doc, selfWeights).composite}/100`
+                  ? `Standing cycle #${derivedManager.agent.cycleCount} · Score ${customScoreObj.composite}/100`
                   : doc.neon?.queue
                     ? word(doc.neon.queue, 'update') + ' queued'
                     : 'Open Focus & efficiency brief'}
@@ -2087,6 +2219,8 @@ function App() {
           doc={doc}
           onLeague={() => nav('League')}
           onInfo={() => modal({ type: 'xp' })}
+          selectedHour={selectedHour}
+          onSelectHour={setSelectedHour}
         />
         <TrendGoalsBar trendGoals={windowComp.trendGoals} onAskNeon={askNeon} />
       </div>
@@ -2141,6 +2275,7 @@ function App() {
 
   return (
     <>
+      <WiredBackdrop active={skin === 'wired'} />
       <header>
         <div className="wrap nav">
           <button className="brand" onClick={() => nav('Overview')}>
@@ -2156,8 +2291,17 @@ function App() {
             ))}
           </nav>
           <div className="rightnav">
+            <button
+              type="button"
+              className="cmdTrigger"
+              onClick={() => setCmdOpen(true)}
+              aria-label="Open command palette"
+              title="Command Palette (Cmd+K or /)"
+            >
+              <MagnifyingGlass size={14} weight="bold" />
+              <kbd>⌘K</kbd>
+            </button>
             <AmbientAudioControl />
-            <SkinSwitcher skin={skin} onChange={setSkin} />
             <button
               className="studioBtn"
               onClick={() => modal({ type: 'studio' })}
@@ -2286,7 +2430,7 @@ function App() {
             }}
           />
         )}
-        {(f.agent || f.host) && (
+        {(f.agent || f.host || selectedHour !== null) && (
           <div className="applied">
             {['agent', 'host'].map(
               (k) =>
@@ -2296,16 +2440,23 @@ function App() {
                   </button>
                 ),
             )}
+            {selectedHour !== null && (
+              <button onClick={() => setSelectedHour(null)}>
+                Hour: {fmtHourShort(selectedHour)} <X />
+              </button>
+            )}
           </div>
         )}
         {chronicle ? (
-          <WorkHistory
-            doc={doc}
-            goDay={(d) => {
-              nav('Overview')
-              changeDay(d)
-            }}
-          />
+          <Suspense fallback={<PanelFallback />}>
+            <WorkHistory
+              doc={doc}
+              goDay={(d) => {
+                nav('Overview')
+                changeDay(d)
+              }}
+            />
+          </Suspense>
         ) : workflowsView ? (
           <div className="workflowsPage">
             <TrendGoalsBar trendGoals={windowComp.trendGoals} onAskNeon={askNeon} />
@@ -2333,47 +2484,51 @@ function App() {
             />
           </div>
         ) : focusView ? (
-          <FocusDashboard
-            doc={doc}
-            weights={selfWeights}
-            live={live}
-            apiMode={apiMode}
-            draftPrompt={neonDraft.prompt}
-            draftContext={neonDraft.context}
-            onClearDraft={() => setNeonDraft({ prompt: '', context: null })}
-            openThread={open}
-            openProject={project}
-            onEditMetrics={() => {
-              setDraftWeights({ ...selfWeights })
-              modal({ type: 'metrics' })
-            }}
-          />
+          <Suspense fallback={<PanelFallback />}>
+            <FocusDashboard
+              doc={doc}
+              weights={selfWeights}
+              live={live}
+              apiMode={apiMode}
+              draftPrompt={neonDraft.prompt}
+              draftContext={neonDraft.context}
+              onClearDraft={() => setNeonDraft({ prompt: '', context: null })}
+              openThread={open}
+              openProject={project}
+              onEditMetrics={() => {
+                setDraftWeights({ ...selfWeights })
+                modal({ type: 'metrics' })
+              }}
+            />
+          </Suspense>
         ) : competition ? (
-          <League
-            key={doc.day + ':' + (activeLeagueId || '')}
-            doc={doc}
-            live={live}
-            manager={derivedManager}
-            queueCount={queue.length}
-            multiUser={apiMode === 'v1'}
-            leagues={leagues}
-            activeLeague={activeLeague}
-            activeStandings={activeStandings}
-            cohort={cohort}
-            rotatedInviteCode={rotatedInvite}
-            onSelectLeague={(id) => {
-              setRotatedInvite('')
-              setActiveLeagueId(id)
-            }}
-            onChangeCohort={setCohort}
-            onOpenRoomModal={(mode) => modal({ type: 'room', mode })}
-            onToggleCoop={toggleCoop}
-            onRotateInvite={rotateInvite}
-            onRefreshLeague={triggerLeagueRefresh}
-            onXP={() => modal({ type: 'xp' })}
-            info={() => modal({ type: 'method' })}
-            inspect={(row) => modal({ type: 'rival', row })}
-          />
+          <Suspense fallback={<PanelFallback />}>
+            <League
+              key={doc.day + ':' + (activeLeagueId || '')}
+              doc={doc}
+              live={live}
+              manager={derivedManager}
+              queueCount={queue.length}
+              multiUser={apiMode === 'v1'}
+              leagues={leagues}
+              activeLeague={activeLeague}
+              activeStandings={activeStandings}
+              cohort={cohort}
+              rotatedInviteCode={rotatedInvite}
+              onSelectLeague={(id) => {
+                setRotatedInvite('')
+                setActiveLeagueId(id)
+              }}
+              onChangeCohort={setCohort}
+              onOpenRoomModal={(mode) => modal({ type: 'room', mode })}
+              onToggleCoop={toggleCoop}
+              onRotateInvite={rotateInvite}
+              onRefreshLeague={triggerLeagueRefresh}
+              onXP={() => modal({ type: 'xp' })}
+              info={() => modal({ type: 'method' })}
+              inspect={(row) => modal({ type: 'rival', row })}
+            />
+          </Suspense>
         ) : tab === 'Projects' ? (
           <Projects rows={base} full open={project} manager={derivedManager} />
         ) : tab === 'Overview' ? (
@@ -2452,7 +2607,7 @@ function App() {
                     <b>Neon · Extra High</b>
                     <small>
                       {derivedManager.agent?.standingSession
-                        ? `Standing cycle #${derivedManager.agent.cycleCount} · Score ${computeCustomScore(derivedManager, doc, selfWeights).composite}/100`
+                        ? `Standing cycle #${derivedManager.agent.cycleCount} · Score ${customScoreObj.composite}/100`
                         : doc.neon?.queue
                           ? word(doc.neon.queue, 'update') + ' queued'
                           : 'Open Focus & efficiency brief'}
@@ -2483,6 +2638,27 @@ function App() {
       </main>
       <LevelUp doc={doc} live={live} onLeague={() => nav('League')} />
       <CelebrateBurst event={celebrate} />
+      {cmdOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={cmdOpen}
+            onClose={() => setCmdOpen(false)}
+            threads={windowComp.threads || doc.threads || []}
+            queue={queue}
+            windowId={windowId}
+            skin={skin}
+            onNav={nav}
+            onOpenThread={(t) => open(t)}
+            onStartReviewSprint={() => {
+              if (queue[0]) open(queue[0], { fromQueue: true, queueIndex: 0 })
+            }}
+            onSetWindow={setWindowId}
+            onSetSkin={setSkin}
+            onOpenStudio={() => modal({ type: 'studio' })}
+            onAskNeon={askNeon}
+          />
+        </Suspense>
+      )}
       {dialog && (
         <Dialog
           key={dialog.type}
@@ -2527,36 +2703,46 @@ function App() {
             </>
           )}
           {dialog.type === 'xp' && <Rules rows={base} player={doc.player} />}
-          {dialog.type === 'method' && leagueDisplay && <Method data={leagueDisplay} />}
+          {dialog.type === 'method' && leagueDisplay && (
+            <Suspense fallback={<PanelFallback />}>
+              <Method data={leagueDisplay} />
+            </Suspense>
+          )}
           {dialog.type === 'rival' && leagueDisplay && (
-            <Rival data={leagueDisplay} row={dialog.row} player={doc.player} />
+            <Suspense fallback={<PanelFallback />}>
+              <Rival data={leagueDisplay} row={dialog.row} player={doc.player} />
+            </Suspense>
           )}
           {dialog.type === 'system' && <System doc={doc} stale={stale} refresh={refresh} />}
           {dialog.type === 'studio' && (
-            <StudioCustomizer
-              prefs={studioPrefs}
-              onUpdate={(patch) => {
-                updateStudioPrefs(patch)
-                if (patch.defaultWindow) setWindowId(patch.defaultWindow)
-              }}
-              onReset={() => {
-                resetStudioPrefs()
-                setWindowId('workday')
-              }}
-              onEditMetrics={() => {
-                setDraftWeights({ ...selfWeights })
-                modal({ type: 'metrics' })
-              }}
-            />
+            <Suspense fallback={<PanelFallback />}>
+              <StudioCustomizer
+                prefs={studioPrefs}
+                onUpdate={(patch) => {
+                  updateStudioPrefs(patch)
+                  if (patch.defaultWindow) setWindowId(patch.defaultWindow)
+                }}
+                onReset={() => {
+                  resetStudioPrefs()
+                  setWindowId('workday')
+                }}
+                onEditMetrics={() => {
+                  setDraftWeights({ ...selfWeights })
+                  modal({ type: 'metrics' })
+                }}
+              />
+            </Suspense>
           )}
           {dialog.type === 'metrics' && (
-            <SelfMetricsEditor
-              weights={draftWeights}
-              values={metricValues}
-              onChange={setDraftWeights}
-              onSave={saveSelfMetrics}
-              saving={savingMetrics}
-            />
+            <Suspense fallback={<PanelFallback />}>
+              <SelfMetricsEditor
+                weights={draftWeights}
+                values={metricValues}
+                onChange={setDraftWeights}
+                onSave={saveSelfMetrics}
+                saving={savingMetrics}
+              />
+            </Suspense>
           )}
           {dialog.type === 'account' && (
             <AccountPanel
