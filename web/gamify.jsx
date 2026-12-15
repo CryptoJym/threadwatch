@@ -83,6 +83,7 @@ export function Portrait({ stage, className = '', picture, player }) {
 }
 
 export const CABINET_SKINS = [
+  { id: 'wired', label: 'Ghost // Lain', swatch: ['#060c14', '#36f5d6', '#b88cff'] },
   { id: 'pitwall', label: 'Pit-Wall', swatch: ['#171c22', '#f5a623', '#34e5a4'] },
   { id: 'blueprint', label: 'Blueprint', swatch: ['#0d192b', '#4ce0ff', '#ff7847'] },
   { id: 'riso', label: 'Riso Ink', swatch: ['#f4ede0', '#c43018', '#0a6b49'] },
@@ -92,10 +93,10 @@ export const CABINET_SKINS = [
 
 function readStoredSkin() {
   try {
-    const saved = localStorage.getItem('tw.cabinetSkin')
+    const saved = localStorage.getItem('tw.cabinetSkin.v3')
     if (CABINET_SKINS.some((s) => s.id === saved)) return saved
   } catch {}
-  return 'pitwall'
+  return 'wired'
 }
 
 export function useCabinetSkin() {
@@ -104,8 +105,15 @@ export function useCabinetSkin() {
     document.documentElement.dataset.skin = skin
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      const themeMap = { pitwall: '#0f1216', blueprint: '#091220', riso: '#f4ede0', moss: '#09120f' }
-      meta.setAttribute('content', themeMap[skin] || '#0f1216')
+      const themeMap = {
+        wired: '#050a10',
+        pitwall: '#0f1216',
+        blueprint: '#091220',
+        riso: '#f4ede0',
+        moss: '#09120f',
+        kiln: '#141010',
+      }
+      meta.setAttribute('content', themeMap[skin] || '#050a10')
     }
   }, [skin])
 
@@ -126,7 +134,7 @@ export function useCabinetSkin() {
     if (!CABINET_SKINS.some((s) => s.id === next)) return
     setSkinState(next)
     try {
-      localStorage.setItem('tw.cabinetSkin', next)
+      localStorage.setItem('tw.cabinetSkin.v3', next)
     } catch {}
     window.dispatchEvent(new CustomEvent('tw-skin', { detail: { skin: next } }))
   }

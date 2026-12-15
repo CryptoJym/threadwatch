@@ -25,14 +25,28 @@ import {
   PaintBrushBroad,
   Check,
   Fire,
+  SpeakerHigh,
+  SpeakerSlash,
+  Question,
+  WarningCircle,
+  Robot,
+  Brain,
 } from '@phosphor-icons/react'
 import { PERIOD_OPTIONS } from './windows.mjs'
 import { format } from './model.mjs'
 import { avatar } from './levels.mjs'
 import { Portrait, playerName } from './gamify.jsx'
-import { QUALITY_STAMPS, computeWorkQuality } from './quality.mjs'
+import { QUALITY_STAMPS, FRICTION_DEFINITIONS, computeWorkQuality } from './quality.mjs'
+import { ambientSynth, AMBIENT_TRACKS } from './synth.mjs'
 
 export const STUDIO_THEMES = [
+  {
+    id: 'wired',
+    name: 'Ghost // Lain',
+    tagline: 'Section 9 optic-jade, Lain power-line violet & Neo-Tokyo rain',
+    mode: 'dark',
+    swatches: ['#050a10', '#0a1420', '#36f5d6', '#b88cff'],
+  },
   {
     id: 'pitwall',
     name: 'Chrono Obsidian',
@@ -103,14 +117,14 @@ export const MODULE_CATALOG = [
 ]
 
 export const DEFAULT_STUDIO_PREFS = {
-  theme: 'pitwall',
+  theme: 'wired',
   accent: 'auto',
   frame: 'chamfer',
   density: 'editorial',
   defaultWindow: 'workday',
-  dailyXpGoal: 100,
+  dailyXpGoal: 1800,
   highLeverageGoal: 70,
-  improvementsGoal: 2,
+  improvementsGoal: 3,
   moduleOrder: MODULE_CATALOG.map((m) => m.id),
   hiddenModules: [],
 }
@@ -143,9 +157,9 @@ function sanitizePrefs(raw) {
     frame: VALID_FRAME_IDS.has(src.frame) ? src.frame : DEFAULT_STUDIO_PREFS.frame,
     density: VALID_DENSITY_IDS.has(src.density) ? src.density : DEFAULT_STUDIO_PREFS.density,
     defaultWindow: VALID_WINDOW_IDS.has(src.defaultWindow) ? src.defaultWindow : DEFAULT_STUDIO_PREFS.defaultWindow,
-    dailyXpGoal: clampNum(src.dailyXpGoal, 20, 1000, DEFAULT_STUDIO_PREFS.dailyXpGoal),
+    dailyXpGoal: clampNum(src.dailyXpGoal, 100, 10000, DEFAULT_STUDIO_PREFS.dailyXpGoal),
     highLeverageGoal: clampNum(src.highLeverageGoal, 30, 95, DEFAULT_STUDIO_PREFS.highLeverageGoal),
-    improvementsGoal: clampNum(src.improvementsGoal, 1, 15, DEFAULT_STUDIO_PREFS.improvementsGoal),
+    improvementsGoal: clampNum(src.improvementsGoal, 1, 20, DEFAULT_STUDIO_PREFS.improvementsGoal),
     moduleOrder: order,
     hiddenModules: hidden,
   }
@@ -153,9 +167,9 @@ function sanitizePrefs(raw) {
 
 function readStoredPrefs() {
   try {
-    const raw = localStorage.getItem('tw.studio.v2')
+    const raw = localStorage.getItem('tw.studio.v3')
     if (raw) return sanitizePrefs(JSON.parse(raw))
-    const legacySkin = localStorage.getItem('tw.cabinetSkin')
+    const legacySkin = localStorage.getItem('tw.cabinetSkin.v3')
     if (legacySkin && VALID_THEME_IDS.has(legacySkin)) {
       return sanitizePrefs({ theme: legacySkin })
     }
@@ -175,13 +189,14 @@ export function useStudioPrefs() {
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
       const map = {
+        wired: '#050a10',
         pitwall: '#0e1217',
         blueprint: '#0a1424',
         riso: '#f3ecde',
         moss: '#0b1411',
         kiln: '#141010',
       }
-      meta.setAttribute('content', map[prefs.theme] || '#0e1217')
+      meta.setAttribute('content', map[prefs.theme] || '#050a10')
     }
   }, [prefs.theme, prefs.accent, prefs.frame, prefs.density])
 
@@ -210,8 +225,8 @@ export function useStudioPrefs() {
     setPrefsState((old) => {
       const next = sanitizePrefs(typeof patch === 'function' ? patch(old) : { ...old, ...patch })
       try {
-        localStorage.setItem('tw.studio.v2', JSON.stringify(next))
-        localStorage.setItem('tw.cabinetSkin', next.theme)
+        localStorage.setItem('tw.studio.v3', JSON.stringify(next))
+        localStorage.setItem('tw.cabinetSkin.v3', next.theme)
       } catch {}
       window.dispatchEvent(new CustomEvent('tw-studio', { detail: { prefs: next } }))
       window.dispatchEvent(new CustomEvent('tw-skin', { detail: { skin: next.theme } }))
@@ -510,19 +525,153 @@ function ComparativeWave({ wave, compareLabel }) {
   )
 }
 
+/** Header Ambient Synth Control (Ghost in the Shell × Lain Web Audio soundtrack). */
+export function AmbientAudioControl() {
+  const [audio, setAudio] = useState(() => ambientSynth.getState())
+  const [openMenu, setOpenMenu] = useState(false)
+
+  useEffect(() => ambientSynth.subscribe(setAudio), [])
+
+  if (!audio.supported) return null
+  const activeTrack = AMBIENT_TRACKS.find((t) => t.id === audio.track) || AMBIENT_TRACKS[0]
+
+  return (
+    <div className="ambientAudioWrap">
+      <button
+        type="button"
+        className={'ambientBtn' + (audio.playing ? ' playing' : '')}
+        onClick={() => ambientSynth.toggle()}
+        title={audio.playing ? `Pause ${activeTrack.name}` : `Play ambient synth (${activeTrack.name})`}
+        aria-pressed={audio.playing}
+        aria-label={audio.playing ? 'Pause ambient soundtrack' : 'Play Ghost in the Shell ambient soundtrack'}
+      >
+        {audio.playing ? (
+          <span className="eqBars" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : (
+          <SpeakerSlash size={15} weight="bold" />
+        )}
+        <span className="ambientLabel">{audio.playing ? activeTrack.name.split(' ')[0] : 'Synth'}</span>
+      </button>
+      <button
+        type="button"
+        className="ambientTuneBtn"
+        aria-label="Choose ambient soundtrack and volume"
+        aria-expanded={openMenu}
+        onClick={() => setOpenMenu((v) => !v)}
+      >
+        <SpeakerHigh size={14} weight="bold" />
+      </button>
+      {openMenu && (
+        <div className="ambientPopover" role="dialog" aria-label="Ambient soundtrack settings">
+          <div className="ambientPopHead">
+            <span>WIRED AUDIO SYNTH</span>
+            <button type="button" onClick={() => setOpenMenu(false)} aria-label="Close audio menu">
+              ×
+            </button>
+          </div>
+          <div className="ambientTrackList">
+            {AMBIENT_TRACKS.map((tr) => (
+              <button
+                key={tr.id}
+                type="button"
+                className={'ambientTrackItem' + (audio.track === tr.id ? ' active' : '')}
+                onClick={() => {
+                  if (audio.track === tr.id && audio.playing) ambientSynth.stop()
+                  else ambientSynth.play(tr.id)
+                }}
+              >
+                <b>{tr.name}</b>
+                <small>{tr.subtitle}</small>
+              </button>
+            ))}
+          </div>
+          <label className="ambientVolRow">
+            <span>Volume ({Math.round(audio.volume * 100)}%)</span>
+            <input
+              type="range"
+              min="0.05"
+              max="1"
+              step="0.05"
+              value={audio.volume}
+              onChange={(e) => ambientSynth.setVolume(Number(e.target.value))}
+            />
+          </label>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Trend-Calibrated Protocol Goals HUD (autonomy-first targets derived from real 14d history). */
+export function TrendGoalsBar({ trendGoals, onAskNeon }) {
+  if (!trendGoals?.goals?.length) return null
+  return (
+    <section className="trendGoalsDeck" aria-label="Trend-calibrated autonomy goals">
+      <div className="trendGoalsHead">
+        <div>
+          <span className="benchEyebrow">
+            AUTONOMY PROTOCOL GOALS · CALIBRATED FROM YOUR LAST {trendGoals.sampleDays || 14} DAYS
+          </span>
+          <h3>Automate more, interject less</h3>
+        </div>
+        {onAskNeon && (
+          <button
+            type="button"
+            className="textButton"
+            onClick={() =>
+              onAskNeon(
+                `Review my current autonomy goals (Autonomy ${trendGoals.goals[0]?.current} vs target ${trendGoals.goals[0]?.target}, ${trendGoals.goals[1]?.current} asks/thread, ${trendGoals.goals[2]?.current}% friction). What concrete skills, hooks, or daemons should I build next so agents ship without me interjecting?`,
+              )
+            }
+          >
+            <Brain size={15} weight="duotone" /> Tune goals with Neon <ArrowRight size={13} />
+          </button>
+        )}
+      </div>
+      <div className="trendGoalsGrid">
+        {trendGoals.goals.map((g) => (
+          <div className={'trendGoalCard' + (g.met ? ' met' : '')} key={g.id} title={g.hint}>
+            <div className="trendGoalTop">
+              <span>{g.label}</span>
+              <b className={g.met ? 'goodTxt' : ''}>
+                {g.id === 'leverageXp' ? format(g.current) : g.current}
+                <small>
+                  {' '}
+                  / {g.direction === 'down' ? '≤' : '≥'} {g.id === 'leverageXp' ? format(g.target) : g.target} {g.unit}
+                </small>
+              </b>
+            </div>
+            <div className="trendGoalTrack">
+              <span style={{ width: `${Math.max(5, Math.min(100, g.pct))}%` }} className={g.met ? 'good' : ''} />
+            </div>
+            <small className="trendGoalHint">{g.hint}</small>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 /** Signature Asymmetric Chrono-Horizon Hero (Overview Top). */
 export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
-  const { player, league } = doc || {}
-  const { stage, level, title, remaining, progress } = avatar(player)
+  const { player } = doc || {}
+  const { stage, level, title, layerTag, stepSize, intoLevel, remaining, progress } = avatar(player)
   const name = playerName(player)
   const cur = comp.current
   const d = comp.deltas
   const mePeer = comp.peerBenchmark
+  const tg = comp.trendGoals
+  const autoGoal = tg?.goals?.find((g) => g.id === 'autonomy')
 
   const kpis = [
     { Icon: Lightning, label: `${comp.window.short} XP`, value: cur.xp, delta: d.xp },
-    { Icon: GitBranch, label: 'Threads', value: cur.threads, delta: d.threads },
-    { Icon: ChatsCircle, label: 'Interactions', value: cur.interactions, delta: d.interactions },
+    { Icon: Robot, label: 'Autonomy', value: `${autoGoal?.current ?? 0}×`, raw: true, sub: 'units / ask' },
+    { Icon: ChatsCircle, label: 'Interjections', value: cur.interactions, delta: d.interactions },
     { Icon: CheckSquare, label: 'Tasks done', value: cur.tasksDone, delta: d.tasksDone },
   ]
 
@@ -530,15 +679,15 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
     <section className="chronoHero">
       <div className="chronoHeroLeft">
         <div className="chronoKpis">
-          {kpis.map(({ Icon, label, value, delta }) => (
+          {kpis.map(({ Icon, label, value, delta, raw, sub }) => (
             <div className="chronoKpi" key={label}>
               <div className="chronoKpiHead">
                 <Icon size={15} weight="bold" />
                 <span>{label}</span>
               </div>
               <div className="chronoKpiVal">
-                <strong>{format(value)}</strong>
-                <DeltaPill delta={delta} />
+                <strong>{raw ? value : format(value)}</strong>
+                {delta ? <DeltaPill delta={delta} /> : sub ? <small className="kpiSubTag">{sub}</small> : null}
               </div>
             </div>
           ))}
@@ -558,9 +707,11 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
           <button type="button" className="chronoPilotRow" onClick={onLeague}>
             <Portrait stage={stage} player={player} className="chronoMiniPortrait" />
             <span className="chronoPilotMeta">
-              <b>{name}</b>
+              <b>
+                {name} <em className="layerTag">{layerTag}</em>
+              </b>
               <small>
-                LV {level} · {title} · {format(remaining)} XP to LV {level + 1}
+                LV {level} · {title} · {format(intoLevel)} / {format(stepSize)} XP ({format(remaining)} to LV {level + 1})
               </small>
               <span className="chronoPilotBar">
                 <i style={{ width: Math.max(4, progress) + '%' }} />
@@ -569,7 +720,7 @@ export function ChronoHorizonHero({ comp, doc, onLeague, onInfo }) {
           </button>
           <div className="chronoPilotBtns">
             <button type="button" onClick={onInfo}>
-              <Lightning weight="fill" size={14} /> {format(cur.xp)} XP
+              <Lightning weight="fill" size={14} /> XP Curve
             </button>
             <button type="button" onClick={onLeague}>
               <Trophy weight="fill" size={14} />
@@ -715,28 +866,67 @@ export function WorkflowsMatrix({
   selectedAgent = '',
   onSelectAgent,
   onOpenWorkflows,
+  onOpenThread,
+  onAskNeon,
   full = false,
 }) {
+  const [inspectAgent, setInspectAgent] = useState('')
+  const [showGlossary, setShowGlossary] = useState(false)
   const workflows = comp?.workflows || []
   const buckets = manager?.buckets || []
   const topYield = Math.max(1, ...workflows.map((w) => w.yieldPerAsk))
   const qByAgent = new Map((quality?.byAgent || []).map((a) => [a.agent, a]))
+  const inspectedWf = workflows.find((w) => w.agent === inspectAgent) || null
 
   return (
     <section className={'workflowsSection' + (full ? ' full' : '')} aria-label="My workflows efficiency matrix">
       <div className="sectionMast">
         <div>
           <span className="benchEyebrow">OWN WORKFLOWS · {comp.window.label.toUpperCase()}</span>
-          <h2>Workflows &amp; Agent Efficiency</h2>
+          <h2>Workflows, Autonomy &amp; Friction X-Ray</h2>
         </div>
-        {!full && onOpenWorkflows ? (
-          <button type="button" className="textButton" onClick={onOpenWorkflows}>
-            Full Workflow Lab <ArrowRight size={14} />
+        <div className="wfMastTools">
+          <button
+            type="button"
+            className={'glossaryToggle' + (showGlossary ? ' active' : '')}
+            onClick={() => setShowGlossary((v) => !v)}
+            aria-expanded={showGlossary}
+          >
+            <Question size={14} weight="bold" /> What is Friction?
           </button>
-        ) : (
-          <span className="count">{workflows.length} active</span>
-        )}
+          {!full && onOpenWorkflows ? (
+            <button type="button" className="textButton" onClick={onOpenWorkflows}>
+              Full Workflow Lab <ArrowRight size={14} />
+            </button>
+          ) : (
+            <span className="count">{workflows.length} active</span>
+          )}
+        </div>
       </div>
+
+      {showGlossary && (
+        <div className="frictionGlossary" role="region" aria-label="Friction indicators explained">
+          <div className="frictionGlossaryHead">
+            <WarningCircle size={16} weight="duotone" />
+            <b>What Friction Means (4 Verifiable Signals)</b>
+            <small>
+              Friction measures where an agent needed repeated human babysitting, hit errors, or stalled instead of
+              finishing autonomously.
+            </small>
+          </div>
+          <div className="frictionDefGrid">
+            {Object.values(FRICTION_DEFINITIONS).map((def) => (
+              <div className={'frictionDefCard code-' + def.code} key={def.code}>
+                <span className={'frictionChip code-' + def.code}>{def.label}</span>
+                <p>{def.summary}</p>
+                <small>
+                  <b>Automate it:</b> {def.automationHint}
+                </small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {workflows.length === 0 ? (
         <div className="box empty">No workflow telemetry recorded in this window yet.</div>
@@ -746,75 +936,182 @@ export function WorkflowsMatrix({
             const color = AGENT_COLORS[wf.agent] || 'var(--accent)'
             const maxSpark = Math.max(1, ...wf.spark)
             const active = selectedAgent === wf.agent
+            const inspecting = inspectAgent === wf.agent
             const yieldPct = Math.round((100 * wf.yieldPerAsk) / topYield)
+            const fb = wf.frictionByCode || {}
+            const reasonChips = [
+              fb.error > 0 && { code: 'error', text: `${fb.error} err` },
+              fb.handholding > 0 && { code: 'handholding', text: `${fb.handholding} hand-held` },
+              fb.stalled > 0 && { code: 'stalled', text: `${fb.stalled} stalled` },
+              fb.unclosed_churn > 0 && { code: 'unclosed_churn', text: `${fb.unclosed_churn} open churn` },
+            ].filter(Boolean)
+
             return (
-              <button
+              <div
                 key={wf.agent}
-                type="button"
                 className={'workflowCard' + (active ? ' active' : '') + (idx === 0 ? ' leader' : '')}
                 style={{ '--wf-color': color }}
-                onClick={() => onSelectAgent?.(active ? '' : wf.agent)}
               >
-                <div className="wfCardTop">
-                  <span className="wfBadge">
-                    {['Codex', 'Antigravity', 'Claude', 'Cursor'].includes(wf.agent) ? (
-                      <img src={'/threads/' + wf.agent.toLowerCase() + '.svg'} alt="" />
-                    ) : (
-                      <span>{wf.agent.slice(0, 2).toUpperCase()}</span>
-                    )}
-                  </span>
-                  <div className="wfTitleBlock">
-                    <b>
-                      {wf.agent}
-                      {qByAgent.get(wf.agent) && (
-                        <span className="wfGradeChip" title={`Workflow Quality: ${qByAgent.get(wf.agent).score}/100`}>
-                          {qByAgent.get(wf.agent).grade}
-                        </span>
+                <button
+                  type="button"
+                  className="wfCardClickArea"
+                  onClick={() => onSelectAgent?.(active ? '' : wf.agent)}
+                >
+                  <div className="wfCardTop">
+                    <span className="wfBadge">
+                      {['Codex', 'Antigravity', 'Claude', 'Cursor'].includes(wf.agent) ? (
+                        <img src={'/threads/' + wf.agent.toLowerCase() + '.svg'} alt="" />
+                      ) : (
+                        <span>{wf.agent.slice(0, 2).toUpperCase()}</span>
                       )}
-                    </b>
-                    <small>
-                      {wf.threads} {wf.threads === 1 ? 'thread' : 'threads'} · {wf.interactions} msgs
-                    </small>
+                    </span>
+                    <div className="wfTitleBlock">
+                      <b>
+                        {wf.agent}
+                        {qByAgent.get(wf.agent) && (
+                          <span className="wfGradeChip" title={`Workflow Quality: ${qByAgent.get(wf.agent).score}/100`}>
+                            {qByAgent.get(wf.agent).grade}
+                          </span>
+                        )}
+                      </b>
+                      <small>
+                        {wf.threads} {wf.threads === 1 ? 'thread' : 'threads'} · {wf.avgAsksPerThread ?? 0} asks/thr
+                      </small>
+                    </div>
+                    <DeltaPill delta={wf.xpDelta} />
                   </div>
-                  <DeltaPill delta={wf.xpDelta} />
-                </div>
 
-                <div className="wfSparkBars" aria-hidden="true">
-                  {wf.spark.map((v, si) => (
-                    <span
-                      key={si}
-                      style={{ height: `${Math.max(14, Math.round((100 * v) / maxSpark))}%` }}
-                      className={v > 0 ? 'lit' : ''}
-                    />
-                  ))}
-                </div>
+                  <div className="wfSparkBars" aria-hidden="true">
+                    {wf.spark.map((v, si) => (
+                      <span
+                        key={si}
+                        style={{ height: `${Math.max(14, Math.round((100 * v) / maxSpark))}%` }}
+                        className={v > 0 ? 'lit' : ''}
+                      />
+                    ))}
+                  </div>
 
-                <div className="wfMetrics">
-                  <div>
-                    <small>Yield</small>
-                    <b>{wf.yieldPerAsk} XP/m</b>
+                  <div className="wfMetrics">
+                    <div>
+                      <small>Autonomy</small>
+                      <b>{wf.autonomyRatio ?? 0}×</b>
+                    </div>
+                    <div>
+                      <small>Done</small>
+                      <b>{wf.completionPct}%</b>
+                    </div>
+                    <div>
+                      <small>Friction</small>
+                      <b className={wf.frictionPct > 20 ? 'warnTxt' : ''}>{wf.frictionPct}%</b>
+                    </div>
+                    <div>
+                      <small>Yield</small>
+                      <b>{wf.yieldPerAsk} XP/m</b>
+                    </div>
                   </div>
-                  <div>
-                    <small>Done</small>
-                    <b>{wf.completionPct}%</b>
-                  </div>
-                  <div>
-                    <small>Friction</small>
-                    <b className={wf.frictionPct > 25 ? 'warnTxt' : ''}>{wf.frictionPct}%</b>
-                  </div>
-                  <div>
-                    <small>Total</small>
-                    <b>{format(wf.xp)} XP</b>
-                  </div>
+                </button>
+
+                <div className="wfFrictionFoot">
+                  {reasonChips.length > 0 ? (
+                    <>
+                      <div className="wfFrictionChips">
+                        {reasonChips.map((c) => (
+                          <span key={c.code} className={'frictionChip mini code-' + c.code}>
+                            {c.text}
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className={'wfInspectBtn' + (inspecting ? ' active' : '')}
+                        onClick={() => setInspectAgent(inspecting ? '' : wf.agent)}
+                      >
+                        {inspecting ? 'Hide X-Ray' : `Inspect ${wf.frictionCount} friction`}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="wfCleanTag">Zero friction detected · clean autonomous flow</span>
+                  )}
                 </div>
 
                 <div className="wfYieldRail">
                   <span style={{ width: `${Math.max(8, yieldPct)}%` }} />
                 </div>
-              </button>
+              </div>
             )
           })}
         </div>
+      )}
+
+      {inspectedWf && inspectedWf.frictionThreads?.length > 0 && (
+        <section className="box frictionXrayPanel" aria-label={`Friction X-Ray for ${inspectedWf.agent}`}>
+          <div className="boxTitle">
+            <div className="heading">
+              <WarningCircle size={20} weight="duotone" className="warnTxt" />
+              <h2>
+                {inspectedWf.agent} Friction X-Ray ({inspectedWf.frictionThreads.length}{' '}
+                {inspectedWf.frictionThreads.length === 1 ? 'thread' : 'threads'})
+              </h2>
+            </div>
+            <button type="button" className="textButton" onClick={() => setInspectAgent('')}>
+              Close X-Ray
+            </button>
+          </div>
+          <div className="xrayList">
+            {inspectedWf.frictionThreads.map(({ thread, reasons, asks, tasksDone, autonomyRatio }) => (
+              <div className="xrayRow" key={thread.id + ':' + (thread.day || '')}>
+                <div className="xrayMain">
+                  <div className="xrayChips">
+                    {reasons.map((r) => (
+                      <span key={r.code} className={'frictionChip code-' + r.code}>
+                        {r.label}
+                      </span>
+                    ))}
+                    <small className="xrayStat">
+                      {asks} interjections · {tasksDone} tasks closed · {autonomyRatio}× autonomy
+                    </small>
+                  </div>
+                  <b>{thread.title}</b>
+                  <p>{reasons.map((r) => r.detail).join(' ')}</p>
+                  <small className="xrayHint">
+                    <b>Automation lever:</b> {reasons[0]?.automationHint}
+                  </small>
+                </div>
+                <div className="xrayActions">
+                  {onOpenThread && (
+                    <button type="button" className="outline" onClick={() => onOpenThread(thread)}>
+                      Open thread
+                    </button>
+                  )}
+                  {onAskNeon && (
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() =>
+                        onAskNeon(
+                          `Diagnose why "${thread.title}" (${thread.agent}, ${thread.project}) had friction (${reasons
+                            .map((r) => `${r.label}: ${r.detail}`)
+                            .join('; ')}) and propose the exact skill, hook, or automation to prevent me from having to interject like this again.`,
+                          {
+                            id: thread.id,
+                            title: thread.title,
+                            project: thread.project,
+                            agent: thread.agent,
+                            asks,
+                            tasksDone,
+                            friction: reasons.map((r) => r.label),
+                          },
+                        )
+                      }
+                    >
+                      <Brain size={14} weight="duotone" /> Ask Neon
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {full && buckets.length > 0 && (

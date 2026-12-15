@@ -1,14 +1,57 @@
 export const skins = [
-  ['Founder', 1],
-  ['Pilot', 5],
-  ['Captain', 10],
-  ['Commander', 20],
+  ['Signal Initiate', 1, 'LAYER 01', 'First link to the Wired'],
+  ['Node Proxy', 5, 'LAYER 03', 'Multi-agent routing online'],
+  ['Ghost Diver', 10, 'LAYER 06', 'Deep autonomous sprints'],
+  ['Puppeteer', 18, 'LAYER 09', 'Fleet orchestration mastery'],
+  ['Wired Architect', 25, 'LAYER 11', 'Self-running sovereign systems'],
+  ['Section 9 Prime', 35, 'LAYER 13', 'Transcendent ghost autonomy'],
 ]
+
+/** Scaling RPG XP required to advance from `level` to `level + 1`: 400 + (L - 1) * 140. */
+export function xpStepForLevel(level) {
+  const l = Math.max(1, Math.floor(Number(level) || 1))
+  return 400 + (l - 1) * 140
+}
+
+/** Cumulative total XP threshold to reach `level` (Level 1 = 0, Level 2 = 400, Level 26 = 52,000). */
+export function xpForLevel(level) {
+  const l = Math.max(1, Math.floor(Number(level) || 1))
+  return 400 * (l - 1) + 70 * (l - 1) * (l - 2)
+}
+
+/** Compute permanent scaling level from cumulative XP. */
+export function levelForXp(xp) {
+  const safeXp = Math.max(0, Math.floor(Number(xp) || 0))
+  let l = 1
+  while (safeXp >= xpForLevel(l + 1)) l += 1
+  return l
+}
+
 export function avatar(player) {
-  const level = player?.level || 1
-  const stage = skins.findLastIndex(([, unlock]) => level >= unlock)
-  const remaining = Math.max(0, level * 1000 - (player?.xp || 0))
-  return { stage, level, title: skins[stage][0], remaining, progress: Math.max(0, 100 - remaining / 10) }
+  const xp = Math.max(0, Math.floor(Number(player?.xp) || 0))
+  const scaledLevel = levelForXp(xp)
+  const level = xp > 0 ? scaledLevel : Math.max(1, Math.floor(Number(player?.level) || 1))
+  const stageIdx = skins.findLastIndex(([, unlock]) => level >= unlock)
+  const stage = stageIdx >= 0 ? stageIdx : 0
+  const currentFloor = xpForLevel(level)
+  const stepSize = xpStepForLevel(level)
+  const nextThreshold = currentFloor + stepSize
+  const intoLevel = Math.max(0, xp - currentFloor)
+  const remaining = Math.max(0, nextThreshold - xp)
+  const progress = xp > 0 ? Math.max(0, Math.min(100, Math.round((intoLevel / stepSize) * 100))) : 0
+  return {
+    stage,
+    level,
+    title: skins[stage][0],
+    layerTag: skins[stage][2],
+    desc: skins[stage][3],
+    currentFloor,
+    nextThreshold,
+    stepSize,
+    intoLevel,
+    remaining,
+    progress,
+  }
 }
 const total = (series) => (Array.isArray(series) ? series.reduce((a, b) => a + b, 0) : 0)
 export function race(league, scope) {

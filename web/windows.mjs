@@ -1,5 +1,6 @@
 import { totals, minutes, zone, today } from './model.mjs'
 import { race } from './levels.mjs'
+import { analyzeThreadFriction } from './quality.mjs'
 
 export const PERIOD_OPTIONS = [
   {
@@ -230,7 +231,14 @@ function buildWorkflowMatrix(curThreads, prevThreads, curHistoryDays, prevHistor
         tasksTotal: 0,
         subtasksDone: 0,
         xp: 0,
+        leverageXp: 0,
+        units: 0,
+        autonomousThreads: 0,
+        handheldThreads: 0,
         stoppedErrors: 0,
+        frictionCount: 0,
+        frictionByCode: { error: 0, handholding: 0, stalled: 0, unclosed_churn: 0 },
+        frictionThreads: [],
         prevXp: 0,
         prevInteractions: 0,
         spark: Array(8).fill(0),
@@ -242,13 +250,31 @@ function buildWorkflowMatrix(curThreads, prevThreads, curHistoryDays, prevHistor
   for (const t of curThreads) {
     const a = ensure(t.agent || 'Agent')
     const s = totals([t])
+    const diag = analyzeThreadFriction(t)
     a.threads += 1
     a.interactions += s.asks
     a.tasksDone += s.done
     a.tasksTotal += s.tasks
     a.subtasksDone += s.steps
     a.xp += s.xp
+    a.leverageXp += diag.leverageXp
+    a.units += diag.units
+    if (diag.mode === 'autonomous') a.autonomousThreads += 1
+    if (diag.mode === 'handheld') a.handheldThreads += 1
     if (t.status === 'stopped' || t.error) a.stoppedErrors += 1
+    if (diag.hasFriction) {
+      a.frictionCount += 1
+      for (const r of diag.reasons) {
+        if (r.code in a.frictionByCode) a.frictionByCode[r.code] += 1
+      }
+      a.frictionThreads.push({
+        thread: t,
+        reasons: diag.reasons,
+        asks: diag.asks,
+        tasksDone: diag.tasksDone,
+        autonomyRatio: diag.autonomyRatio,
+      })
+    }
     for (const ts of s.prompts) {
       const slot = Math.min(7, Math.floor((minutes(ts) / 1440) * 8))
       a.spark[slot] += 1
@@ -290,15 +316,146 @@ function buildWorkflowMatrix(curThreads, prevThreads, curHistoryDays, prevHistor
 
   return [...map.values()]
     .filter((a) => a.interactions > 0 || a.threads > 0)
-    .map((a) => ({
-      ...a,
-      yieldPerAsk: a.interactions > 0 ? Math.round((a.xp / a.interactions) * 10) / 10 : 0,
-      completionPct: a.tasksTotal > 0 ? Math.round((100 * a.tasksDone) / a.tasksTotal) : a.threads > 0 ? 100 : 0,
-      frictionPct: a.threads > 0 ? Math.round((100 * a.stoppedErrors) / a.threads) : 0,
-      xpDelta: deltaOf(a.xp, a.prevXp),
-      askDelta: deltaOf(a.interactions, a.prevInteractions),
-    }))
+    .map((a) => {
+      a.frictionThreads.sort((x, y) => y.reasons.length - x.reasons.length || y.asks - x.asks)
+      return {
+        ...a,
+        yieldPerAsk: a.interactions > 0 ? Math.round((a.xp / a.interactions) * 10) / 10 : 0,
+        autonomyRatio: Math.round((a.units / Math.max(1, a.interactions)) * 100) / 100,
+        avgAsksPerThread: a.threads > 0 ? Math.round((a.interactions / a.threads) * 10) / 10 : 0,
+        autonomousPct: a.threads > 0 ? Math.round((100 * a.autonomousThreads) / a.threads) : 0,
+        completionPct: a.tasksTotal > 0 ? Math.round((100 * a.tasksDone) / a.tasksTotal) : a.threads > 0 ? 100 : 0,
+        frictionPct: a.threads > 0 ? Math.round((100 * a.frictionCount) / a.threads) : 0,
+        xpDelta: deltaOf(a.xp, a.prevXp),
+        askDelta: deltaOf(a.interactions, a.prevInteractions),
+      }
+    })
     .sort((a, b) => b.xp - a.xp || b.interactions - a.interactions)
+}
+
+function percentile(sorted, p) {
+  if (!sorted.length) return 0
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)))
+  return sorted[idx]
+}
+
+/**
+ * Derive legitimate autonomy-first daily goals from rolling 14-30d trend history.
+ * Rewards autonomous output per human interjection and low friction rather than raw chat volume.
+ */
+export function computeTrendGoals({ doc, curThreads = [], current = null }) {
+  const historyMap = unpackHistoryMap(doc?.history || doc?.archive)
+  const anchorDay = doc?.day || today()
+  const priorRows = []
+  for (let offset = 1; offset <= 30; offset++) {
+    const d = shiftDayIso(anchorDay, -offset)
+    const row = historyMap.get(d)
+    if (row && (row.xp > 0 || row.asks > 0 || row.tasks > 0)) {
+      priorRows.push(row)
+    }
+  }
+  const recent = priorRows.slice(0, 14)
+  const sampleDays = recent.length
+
+  const curAnalyzed = curThreads.map((t) => analyzeThreadFriction(t))
+  const curAsks = curAnalyzed.reduce((n, d) => n + d.asks, 0)
+  const curUnits = curAnalyzed.reduce((n, d) => n + d.units, 0)
+  const curAutonomy = Math.round((curUnits / Math.max(1, curAsks)) * 100) / 100
+  const curAsksPerThread = curThreads.length ? Math.round((curAsks / curThreads.length) * 10) / 10 : 0
+  const curFrictionPct = curThreads.length
+    ? Math.round((100 * curAnalyzed.filter((d) => d.hasFriction).length) / curThreads.length)
+    : 0
+  const curLeverageXp = curAnalyzed.reduce((n, d) => n + d.leverageXp, 0)
+  const curXp = current?.xp ?? curLeverageXp
+
+  const histAutonomy = recent
+    .filter((r) => r.asks > 0 && (r.tasks > 0 || r.steps > 0))
+    .map((r) => Math.round(((r.tasks + r.steps * 0.35) / Math.max(1, r.asks)) * 100) / 100)
+    .sort((a, b) => a - b)
+  const histXp = recent
+    .map((r) => r.xp)
+    .filter((x) => x > 0)
+    .sort((a, b) => a - b)
+
+  const baseAutonomy = histAutonomy.length ? percentile(histAutonomy, 0.5) : 0.65
+  const p75Autonomy = histAutonomy.length ? percentile(histAutonomy, 0.75) : 0.95
+  const targetAutonomy = Math.max(0.85, Math.round(Math.max(p75Autonomy, baseAutonomy * 1.15) * 20) / 20)
+
+  const baseXp = histXp.length ? percentile(histXp, 0.5) : 1000
+  const p70Xp = histXp.length ? percentile(histXp, 0.7) : 1400
+  const targetXp = Math.max(400, Math.round(p70Xp / 50) * 50)
+
+  const targetAsksPerThread = 3.0
+  const targetFrictionPct = 15
+
+  const goals = [
+    {
+      id: 'autonomy',
+      label: 'Autonomy Ratio',
+      current: curAutonomy,
+      baseline: baseAutonomy,
+      target: targetAutonomy,
+      unit: 'units/ask',
+      direction: 'up',
+      pct: Math.min(100, Math.round((100 * curAutonomy) / Math.max(0.1, targetAutonomy))),
+      met: curAutonomy >= targetAutonomy,
+      hint: `Ship more verified work per interjection (${sampleDays || 14}d median: ${baseAutonomy}).`,
+    },
+    {
+      id: 'handsOff',
+      label: 'Hands-Off Steering',
+      current: curAsksPerThread,
+      baseline: 3.5,
+      target: targetAsksPerThread,
+      unit: 'asks/thread',
+      direction: 'down',
+      pct:
+        curAsksPerThread === 0
+          ? 0
+          : Math.min(100, Math.round((100 * targetAsksPerThread) / Math.max(targetAsksPerThread, curAsksPerThread))),
+      met: curThreads.length > 0 && curAsksPerThread <= targetAsksPerThread,
+      hint: `Stay at or below ${targetAsksPerThread} interjections per thread so agents run solo.`,
+    },
+    {
+      id: 'friction',
+      label: 'Friction Ceiling',
+      current: curFrictionPct,
+      baseline: 25,
+      target: targetFrictionPct,
+      unit: '% threads',
+      direction: 'down',
+      pct:
+        curThreads.length === 0
+          ? 0
+          : curFrictionPct <= targetFrictionPct
+            ? 100
+            : Math.max(10, Math.round((100 * targetFrictionPct) / Math.max(1, curFrictionPct))),
+      met: curThreads.length > 0 && curFrictionPct <= targetFrictionPct,
+      hint: `Keep errors, stalls, and hand-held threads at or under ${targetFrictionPct}%.`,
+    },
+    {
+      id: 'leverageXp',
+      label: 'Trend-Calibrated XP',
+      current: curXp,
+      baseline: baseXp,
+      target: targetXp,
+      unit: 'XP',
+      direction: 'up',
+      pct: Math.min(100, Math.round((100 * curXp) / Math.max(1, targetXp))),
+      met: curXp >= targetXp,
+      hint: `Calibrated to your ${sampleDays || 14}d P70 pace (${baseXp.toLocaleString()} median → ${targetXp.toLocaleString()} target).`,
+    },
+  ]
+
+  return {
+    sampleDays,
+    baselineXp: baseXp,
+    targetXp,
+    baselineAutonomy: baseAutonomy,
+    targetAutonomy,
+    leverageXp: curLeverageXp,
+    goals,
+  }
 }
 
 /**
@@ -624,5 +781,6 @@ export function computeWindowComparison({
     prevThreads,
     workflows,
     peerBenchmark,
+    trendGoals: computeTrendGoals({ doc, curThreads, current }),
   }
 }

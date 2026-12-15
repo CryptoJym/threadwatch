@@ -296,6 +296,24 @@ def manager_fallback_python() -> str:
     ).strip()
 
 
+def hindsight_url() -> str:
+    return str(_get("THREADWATCH_HINDSIGHT_URL", "hindsight_url", "")).strip().rstrip("/")
+
+
+def hindsight_bank() -> str:
+    return str(_get("THREADWATCH_HINDSIGHT_BANK", "hindsight_bank", "threadwatch-manager")).strip()
+
+
+def manager_chat_base_url() -> str:
+    explicit = str(_get("THREADWATCH_MANAGER_CHAT_URL", "manager_chat_url", "")).strip().rstrip("/")
+    if explicit:
+        return explicit
+    pub = publish_endpoint()
+    if pub.endswith("/publish"):
+        return pub[: -len("/publish")]
+    return ""
+
+
 def credentials_path() -> Path:
     raw = os.environ.get("THREADWATCH_CREDENTIALS")
     if raw:

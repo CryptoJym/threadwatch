@@ -12,9 +12,86 @@
 }
 
 /* ==========================================================================
-   CHRONO-FORGE PIT-WALL — 4 Full-Cabinet Non-Google Tactile Skins
+   GHOST // LAIN ("THE WIRED") + CHRONO-FORGE CABINET SKINS
    ========================================================================== */
 :root,
+[data-skin='wired'] {
+  --bg: #050a10;
+  --bg-grid: rgba(54, 245, 214, 0.08);
+  --surface: #0a131f;
+  --surface-2: #101d2e;
+  --surface-hover: #162840;
+  --ink: #e8fbf8;
+  --muted: #84a7bc;
+  --line: #183148;
+  --line-strong: #2b5478;
+  --sea: #36f5d6;
+  --accent: #36f5d6;
+  --accent-soft: rgba(54, 245, 214, 0.14);
+  --accent-ink: #031514;
+  --mint: #53f7b8;
+  --mint-soft: rgba(83, 247, 184, 0.14);
+  --mint-ink: #031912;
+  --hazard: #ff4583;
+  --hazard-soft: rgba(255, 69, 131, 0.16);
+  --hazard-ink: #1a040c;
+  --cobalt: #b88cff;
+  --cobalt-soft: rgba(184, 140, 255, 0.16);
+  --gold-ink: #f7c552;
+  --badge-streak: #ff4583;
+  --badge-podium: #f7c552;
+  --badge-mint: #36f5d6;
+  --badge-cyan: #58d5ff;
+  --badge-amber: #f7c552;
+  --badge-cobalt: #b88cff;
+  --badge-fire: #ff6b9d;
+  --paper: #050a10;
+  --hero-bg: #07101b;
+  --hero-glow-1: rgba(54, 245, 214, 0.2);
+  --hero-glow-2: rgba(184, 140, 255, 0.18);
+  --hero-ink: #ebfdfb;
+  --hero-muted: #8db3ca;
+  --hero-line: rgba(54, 245, 214, 0.2);
+  --chart-stroke: #36f5d6;
+  --chart-grid: #5e89ab;
+  --badge-fill: #0d1a2a;
+  --shadow-hard: #020509;
+  --radius: 10px;
+  --radius-sm: 7px;
+  --font-display: Chakra, Jakarta, sans-serif;
+  --font-mono: Plex, monospace;
+}
+
+[data-skin='wired'] body {
+  background-image:
+    radial-gradient(ellipse 85% 45% at 50% -10%, rgba(54, 245, 214, 0.12), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 88% 12%, rgba(184, 140, 255, 0.12), transparent 60%),
+    linear-gradient(180deg, #050a10 0%, #070e18 55%, #04080e 100%);
+  background-attachment: fixed;
+}
+
+[data-skin='wired'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(54, 245, 214, 0.022) 0px,
+    rgba(54, 245, 214, 0.022) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin='wired'] body::after {
+    display: none;
+  }
+}
+
 [data-skin='pitwall'] {
   --bg: #0f1216;
   --bg-grid: rgba(245, 166, 35, 0.08);

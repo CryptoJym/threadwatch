@@ -1,14 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { avatar, nextTarget, race, simulateStandings } from '../web/levels.mjs'
-test('Avatar tiers unlock at permanent levels with progress to the next', () => {
+import { avatar, xpForLevel, xpStepForLevel, levelForXp, nextTarget, race, simulateStandings } from '../web/levels.mjs'
+test('Avatar tiers unlock on scaling RPG XP curve with monotonic progress to the next level', () => {
+  assert.equal(xpForLevel(1), 0)
+  assert.equal(xpStepForLevel(1), 400)
+  assert.equal(xpForLevel(2), 400)
+  assert.equal(xpStepForLevel(2), 540)
+  assert.equal(xpForLevel(3), 940)
+  assert.ok(xpStepForLevel(25) > xpStepForLevel(10))
+  assert.equal(levelForXp(0), 1)
+  assert.equal(levelForXp(399), 1)
+  assert.equal(levelForXp(400), 2)
+  assert.equal(levelForXp(52700), 26)
+
   assert.deepEqual(
-    [1, 4, 5, 9, 10, 19, 20, 57].map((level) => avatar({ level, xp: (level - 1) * 1000 }).stage),
-    [0, 0, 1, 1, 2, 2, 3, 3],
+    [1, 4, 5, 9, 10, 17, 18, 24, 25, 34, 35].map((lvl) => avatar({ xp: xpForLevel(lvl) }).stage),
+    [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5],
   )
-  const a = avatar({ xp: 12403, level: 13 })
-  assert.equal(a.remaining, 597)
-  assert.equal(a.title, 'Captain')
+  const a = avatar({ xp: 52700 })
+  assert.equal(a.level, 26)
+  assert.equal(a.title, 'Wired Architect')
+  assert.equal(a.layerTag, 'LAYER 11')
+  assert.equal(a.stepSize, 3900)
+  assert.equal(a.remaining, 3200)
   assert.equal(avatar({ xp: 0, level: 5 }).progress, 0)
 })
 test('An extra merged pull request awards a share of first place and preserves the underlying snapshot', () => {

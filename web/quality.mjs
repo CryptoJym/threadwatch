@@ -6,6 +6,123 @@ export const QUALITY_STAMPS = {
   rework: { id: 'rework', label: 'Rework', score: 35, hint: 'Noisy retries, patchy, or needs redo' },
 }
 
+export const FRICTION_DEFINITIONS = {
+  error: {
+    code: 'error',
+    label: 'Agent Error',
+    short: 'Errors',
+    summary: 'The agent hit a runtime crash, blocked command, or error exit.',
+    automationHint: 'Add a preflight check, retry guard, or self-healing script so it recovers without stopping.',
+  },
+  handholding: {
+    code: 'handholding',
+    label: 'High Interjections',
+    short: 'Hand-held',
+    summary: 'You had to prompt repeatedly (5+ interjections with low autonomous closure).',
+    automationHint: 'Turn the repeated steering into a reusable skill, checklist, or hook so the agent runs end-to-end.',
+  },
+  stalled: {
+    code: 'stalled',
+    label: 'Stalled / Quiet',
+    short: 'Stalled',
+    summary: 'Thread paused or went quiet (>45m) without finishing open work.',
+    automationHint: 'Give the agent an explicit completion proof and verification loop so it closes cleanly.',
+  },
+  unclosed_churn: {
+    code: 'unclosed_churn',
+    label: 'Unclosed WIP',
+    short: 'Open churn',
+    summary: 'Multiple prompts spent on listed tasks with zero verified closures yet.',
+    automationHint: 'Split into one concrete verifiable deliverable with automated pass/fail criteria.',
+  },
+}
+
+/**
+ * Diagnose exact friction signals & autonomy leverage for a single thread.
+ * Rewards autonomous task closure with low human interjections; caps raw prompt XP past 3 interjections.
+ */
+export function analyzeThreadFriction(t) {
+  const asks = Array.isArray(t?.asks) ? t.asks.length : 0
+  const tasks = Array.isArray(t?.tasks) ? t.tasks : []
+  const tasksTotal = tasks.length
+  const tasksDone = tasks.filter((x) => x.done).length
+  const stepsDone = tasks.reduce(
+    (sum, x) => sum + (Array.isArray(x.steps) ? x.steps.filter((st) => st.done).length : 0),
+    0,
+  )
+  const units = Math.round((tasksDone + stepsDone * 0.35 + (t?.status === 'done' && tasksDone === 0 ? 0.5 : 0)) * 100) / 100
+  const autonomyRatio = Math.round((units / Math.max(1, asks)) * 100) / 100
+
+  const reasons = []
+  if (t?.error) {
+    reasons.push({
+      code: 'error',
+      label: FRICTION_DEFINITIONS.error.label,
+      severity: 'high',
+      detail: 'Agent reported an error or blocked run.',
+      automationHint: FRICTION_DEFINITIONS.error.automationHint,
+    })
+  }
+  const isHandholding = (asks >= 6 && autonomyRatio < 0.45) || (asks >= 5 && tasksDone === 0 && stepsDone < 3)
+  if (isHandholding) {
+    reasons.push({
+      code: 'handholding',
+      label: FRICTION_DEFINITIONS.handholding.label,
+      severity: asks >= 10 ? 'high' : 'medium',
+      detail: `${asks} human interjections for ${tasksDone} closed ${tasksDone === 1 ? 'task' : 'tasks'} (${autonomyRatio} units/ask).`,
+      automationHint: FRICTION_DEFINITIONS.handholding.automationHint,
+    })
+  }
+  if (t?.status === 'stopped' && !t?.error) {
+    reasons.push({
+      code: 'stalled',
+      label: FRICTION_DEFINITIONS.stalled.label,
+      severity: 'medium',
+      detail: 'Stopped or quiet >45m waiting for review or manual nudge.',
+      automationHint: FRICTION_DEFINITIONS.stalled.automationHint,
+    })
+  }
+  if (!isHandholding && asks >= 4 && tasksTotal > 0 && tasksDone === 0 && t?.status !== 'done') {
+    reasons.push({
+      code: 'unclosed_churn',
+      label: FRICTION_DEFINITIONS.unclosed_churn.label,
+      severity: 'low',
+      detail: `${asks} prompts across ${tasksTotal} open ${tasksTotal === 1 ? 'task' : 'tasks'} with 0 closed yet.`,
+      automationHint: FRICTION_DEFINITIONS.unclosed_churn.automationHint,
+    })
+  }
+
+  const isAutonomous = !t?.error && ((units >= 1.5 && asks <= 3) || (units >= 2.5 && autonomyRatio >= 0.85))
+  const mode = t?.error
+    ? 'blocked'
+    : isHandholding
+      ? 'handheld'
+      : isAutonomous
+        ? 'autonomous'
+        : units > 0
+          ? 'guided'
+          : 'active'
+
+  // Autonomy-first Leverage XP: cap raw prompt XP at 3 per thread so hand-holding never farms XP;
+  // award 1.35x Ghost Autonomy multiplier when the agent ships cleanly with minimal interjections.
+  const baseWorkXp = Math.min(asks, 3) + tasksDone * 10 + stepsDone * 3
+  const multiplier = mode === 'autonomous' ? 1.35 : mode === 'handheld' ? 0.85 : 1.0
+  const leverageXp = Math.round(baseWorkXp * multiplier)
+
+  return {
+    asks,
+    tasksDone,
+    tasksTotal,
+    stepsDone,
+    units,
+    autonomyRatio,
+    mode,
+    reasons,
+    hasFriction: reasons.length > 0,
+    leverageXp,
+  }
+}
+
 export function loadQualityStamps() {
   try {
     const raw = localStorage.getItem('tw.qualityStamps.v1')
@@ -58,6 +175,8 @@ function scoreThreadSet(threads, { stamps = {}, manager = null, days = 1 } = {})
       },
       diagnostics: [],
       byAgent: [],
+      autonomy: { avgRatio: 0, avgAsksPerThread: 0, autonomousPct: 0, handheldPct: 0, autonomousCount: 0, handheldCount: 0, leverageXp: 0 },
+      frictionSummary: { totalFlagged: 0, byCode: { error: 0, handholding: 0, stalled: 0, unclosed_churn: 0 }, hotspots: [] },
     }
   }
 
@@ -126,15 +245,58 @@ function scoreThreadSet(threads, { stamps = {}, manager = null, days = 1 } = {})
     finalScore = clamp(autoScore * (1 - humanWeight) + humanAvg * humanWeight)
   }
 
-  // Per-agent quality breakdown
+  // Thread-level Friction X-Ray & Autonomy Ledger
+  const analyzed = list.map((t) => ({ thread: t, diag: analyzeThreadFriction(t) }))
+  const byCode = { error: 0, handholding: 0, stalled: 0, unclosed_churn: 0 }
+  const hotspots = []
+  let autonomousCount = 0
+  let handheldCount = 0
+  let totalLeverageXp = 0
+  let totalUnits = 0
+  for (const { thread, diag } of analyzed) {
+    totalLeverageXp += diag.leverageXp
+    totalUnits += diag.units
+    if (diag.mode === 'autonomous') autonomousCount++
+    if (diag.mode === 'handheld') handheldCount++
+    if (diag.hasFriction) {
+      for (const r of diag.reasons) {
+        if (r.code in byCode) byCode[r.code]++
+      }
+      hotspots.push({
+        thread,
+        reasons: diag.reasons,
+        asks: diag.asks,
+        tasksDone: diag.tasksDone,
+        autonomyRatio: diag.autonomyRatio,
+      })
+    }
+  }
+  hotspots.sort((a, b) => b.reasons.length - a.reasons.length || b.asks - a.asks)
+  const autonomy = {
+    avgRatio: Math.round((totalUnits / Math.max(1, s.asks)) * 100) / 100,
+    avgAsksPerThread: Math.round((s.asks / Math.max(1, list.length)) * 10) / 10,
+    autonomousPct: Math.round((100 * autonomousCount) / Math.max(1, list.length)),
+    handheldPct: Math.round((100 * handheldCount) / Math.max(1, list.length)),
+    autonomousCount,
+    handheldCount,
+    leverageXp: totalLeverageXp,
+  }
+  const frictionSummary = {
+    totalFlagged: hotspots.length,
+    byCode,
+    hotspots: hotspots.slice(0, 12),
+  }
+
+  // Per-agent quality + Friction X-Ray breakdown
   const agentBuckets = new Map()
-  for (const t of list) {
-    const a = t.agent || 'Agent'
+  for (const item of analyzed) {
+    const a = item.thread.agent || 'Agent'
     if (!agentBuckets.has(a)) agentBuckets.set(a, [])
-    agentBuckets.get(a).push(t)
+    agentBuckets.get(a).push(item)
   }
   const byAgent = [...agentBuckets.entries()]
-    .map(([agent, rows]) => {
+    .map(([agent, items]) => {
+      const rows = items.map((x) => x.thread)
       const as = totals(rows)
       const aTasks = rows.flatMap((t) => (Array.isArray(t.tasks) ? t.tasks : []))
       const aDone = aTasks.filter((t) => t.done).length
@@ -149,6 +311,25 @@ function scoreThreadSet(threads, { stamps = {}, manager = null, days = 1 } = {})
         const avg = aStamps.reduce((x, y) => x + y, 0) / aStamps.length
         aScore = clamp(aScore * 0.65 + avg * 0.35)
       }
+      const aFrictionByCode = { error: 0, handholding: 0, stalled: 0, unclosed_churn: 0 }
+      const aFrictionThreads = []
+      let aAutoUnits = 0
+      for (const { thread, diag } of items) {
+        aAutoUnits += diag.units
+        if (diag.hasFriction) {
+          for (const r of diag.reasons) {
+            if (r.code in aFrictionByCode) aFrictionByCode[r.code]++
+          }
+          aFrictionThreads.push({
+            thread,
+            reasons: diag.reasons,
+            asks: diag.asks,
+            tasksDone: diag.tasksDone,
+            autonomyRatio: diag.autonomyRatio,
+          })
+        }
+      }
+      aFrictionThreads.sort((a, b) => b.reasons.length - a.reasons.length || b.asks - a.asks)
       return {
         agent,
         score: aScore,
@@ -157,6 +338,12 @@ function scoreThreadSet(threads, { stamps = {}, manager = null, days = 1 } = {})
         errorRate: Math.round((100 * aErr) / rows.length),
         threads: rows.length,
         stamped: aStamps.length,
+        autonomyRatio: Math.round((aAutoUnits / Math.max(1, as.asks)) * 100) / 100,
+        avgAsks: Math.round((as.asks / Math.max(1, rows.length)) * 10) / 10,
+        frictionCount: aFrictionThreads.length,
+        frictionPct: Math.round((100 * aFrictionThreads.length) / Math.max(1, rows.length)),
+        frictionByCode: aFrictionByCode,
+        frictionThreads: aFrictionThreads,
       }
     })
     .sort((a, b) => b.score - a.score)
@@ -218,6 +405,8 @@ function scoreThreadSet(threads, { stamps = {}, manager = null, days = 1 } = {})
     },
     diagnostics: diagnostics.slice(0, 3),
     byAgent,
+    autonomy,
+    frictionSummary,
   }
 }
 

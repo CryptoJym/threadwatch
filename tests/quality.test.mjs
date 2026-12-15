@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWorkQuality, gradeFor } from '../web/quality.mjs'
+import { computeWorkQuality, gradeFor, analyzeThreadFriction, FRICTION_DEFINITIONS } from '../web/quality.mjs'
 
 test('computeWorkQuality scores 4 automated pillars, detects churn hotspots, and blends 1-tap human stamps', () => {
   const cleanThread = {
@@ -59,4 +59,35 @@ test('computeWorkQuality handles empty threads safely', () => {
   assert.equal(empty.score, 0)
   assert.equal(empty.grade, '—')
   assert.equal(empty.byAgent.length, 0)
+})
+
+test('analyzeThreadFriction exposes exact friction reasons and rewards low-interjection autonomy', () => {
+  assert.ok(FRICTION_DEFINITIONS.handholding.label.includes('Interjections'))
+  const autoDiag = analyzeThreadFriction({
+    id: 'auto-1',
+    status: 'done',
+    error: false,
+    asks: [1, 2],
+    tasks: [
+      { name: 'Ship', done: 10, steps: [{ name: 'Test', done: 9 }] },
+      { name: 'Verify', done: 11, steps: [] },
+    ],
+  })
+  assert.equal(autoDiag.mode, 'autonomous')
+  assert.equal(autoDiag.hasFriction, false)
+  assert.ok(autoDiag.autonomyRatio >= 1.0)
+  assert.ok(autoDiag.leverageXp > 25) // includes 1.35x autonomy multiplier
+
+  const handheldDiag = analyzeThreadFriction({
+    id: 'hand-1',
+    status: 'stopped',
+    error: true,
+    asks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    tasks: [{ name: 'Stuck', done: 0, steps: [] }],
+  })
+  assert.equal(handheldDiag.hasFriction, true)
+  assert.ok(handheldDiag.reasons.some((r) => r.code === 'error'))
+  assert.ok(handheldDiag.reasons.some((r) => r.code === 'handholding'))
+  // Excess interjections capped at 3 prompt XP (never farms XP by babysitting)
+  assert.ok(handheldDiag.leverageXp <= 3)
 })

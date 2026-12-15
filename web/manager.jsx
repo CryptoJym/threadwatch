@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import {
   Sparkle,
   Target,
@@ -18,6 +18,9 @@ import {
   CaretRight,
   Flame,
   Compass,
+  Brain,
+  PaperPlaneRight,
+  X,
 } from '@phosphor-icons/react'
 import { ago, totals, group, projectKey, timeLabel, zoneShort } from './model.mjs'
 import { race } from './levels.mjs'
@@ -386,7 +389,214 @@ export function SelfMetricsEditor({ weights, values, onChange, onSave, saving })
   )
 }
 
-export function FocusDashboard({ doc, weights, onEditMetrics, openThread, openProject, live }) {
+const NEON_QUICK_PROMPTS = [
+  'Diagnose today’s highest-friction threads and tell me exactly how to automate them so I interject less.',
+  'Review my autonomy trend and recommend realistic hands-off targets for this week.',
+  'Which repeated steering patterns should become a permanent skill, hook, or background daemon?',
+  'What long-term rules and priorities do you remember from Hindsight?',
+]
+
+export function NeonConsole({ manager, apiMode = 'single', draftPrompt = '', draftContext = null, onClearDraft }) {
+  const [messages, setMessages] = useState([])
+  const [pendingCount, setPendingCount] = useState(0)
+  const [input, setInput] = useState('')
+  const [context, setContext] = useState(null)
+  const [sending, setSending] = useState(false)
+  const [chatErr, setChatErr] = useState('')
+  const boxRef = useRef(null)
+  const feedRef = useRef(null)
+
+  const mem = manager?.memory || {}
+  const chatEnabled = apiMode === 'single'
+
+  useEffect(() => {
+    if (draftPrompt) {
+      setInput(draftPrompt)
+      setContext(draftContext || null)
+      onClearDraft?.()
+      setTimeout(() => boxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80)
+    }
+  }, [draftPrompt, draftContext])
+
+  useEffect(() => {
+    if (!chatEnabled) return
+    let stop = false
+    const load = async () => {
+      try {
+        const r = await fetch('/api/threads/manager/chat', { cache: 'no-store' })
+        if (!r.ok || stop) return
+        const d = await r.json()
+        if (!stop && Array.isArray(d.messages)) {
+          setMessages(d.messages)
+          setPendingCount(Number(d.pendingCount || 0))
+        }
+      } catch {}
+    }
+    load()
+    const timer = setInterval(load, pendingCount > 0 ? 3000 : 12000)
+    return () => {
+      stop = true
+      clearInterval(timer)
+    }
+  }, [chatEnabled, pendingCount])
+
+  useEffect(() => {
+    if (feedRef.current) {
+      feedRef.current.scrollTop = feedRef.current.scrollHeight
+    }
+  }, [messages.length, pendingCount])
+
+  const send = async (textOverride) => {
+    const body = String(textOverride !== undefined ? textOverride : input).trim()
+    if (!body || sending || !chatEnabled) return
+    setSending(true)
+    setChatErr('')
+    try {
+      const r = await fetch('/api/threads/manager/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body, context }),
+      })
+      if (!r.ok) throw Error()
+      const d = await r.json()
+      setMessages(d.messages || [])
+      setPendingCount(Number(d.pendingCount || 1))
+      setInput('')
+      setContext(null)
+    } catch {
+      setChatErr('Could not deliver message to Neon manager. Try again.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <section className="neonConsoleBox" ref={boxRef} aria-label="Direct interactive Neon Extra High Manager console">
+      <div className="neonConsoleHead">
+        <div>
+          <span className="benchEyebrow">DIRECT NEURAL LINK · STANDING MANAGER + HINDSIGHT</span>
+          <h2>
+            <Brain size={20} weight="duotone" className="seaIcon" /> Talk Directly to Neon Extra High
+          </h2>
+        </div>
+        <span
+          className="hindsightBadge"
+          title={`Dedicated Hindsight memory bank: ${mem.bank || 'threadwatch-manager'}`}
+        >
+          <Sparkle size={12} weight="fill" />
+          Hindsight · {mem.bank || 'threadwatch-manager'}
+          {mem.connected ? ` (${mem.factCount || 0} nodes)` : ' · syncing'}
+        </span>
+      </div>
+
+      <div className="neonQuickPrompts">
+        {NEON_QUICK_PROMPTS.map((q) => (
+          <button key={q} type="button" className="neonQuickChip" onClick={() => setInput(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+
+      <div className="neonChatFeed" ref={feedRef}>
+        {messages.length === 0 ? (
+          <div className="empty">
+            Ask Neon Extra High anything about today’s threads, friction hotspots, automation ideas, or give it standing
+            rules to remember in Hindsight.
+          </div>
+        ) : (
+          messages.map((m) => (
+            <article className={'neonChatMsg role-' + m.role} key={m.id}>
+              <div className="neonChatMsgHead">
+                <b>{m.role === 'user' ? 'You' : `Neon (${m.effort || 'xhigh'})`}</b>
+                <span>{m.createdAt ? `${timeLabel(m.createdAt)} ${zoneShort(m.createdAt)}` : ''}</span>
+                {m.role === 'user' && m.status === 'pending' && <em>queued for Studio0…</em>}
+              </div>
+              {m.context?.title && (
+                <small className="neonMemChip">
+                  Thread context: {m.context.project ? `${m.context.project} · ` : ''}
+                  {m.context.title}
+                </small>
+              )}
+              <div className="neonChatMsgBody">{m.body}</div>
+              {Array.isArray(m.memoryRefs) && m.memoryRefs.length > 0 && (
+                <div className="neonMemRefs">
+                  {m.memoryRefs.map((ref, idx) => (
+                    <span className="neonMemChip" key={idx}>
+                      Hindsight: {ref}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))
+        )}
+        {pendingCount > 0 && (
+          <div className="neonChatPending">
+            <Sparkle size={14} weight="fill" />
+            Neon Extra High is recalling Hindsight memory &amp; analyzing live telemetry…
+          </div>
+        )}
+      </div>
+
+      {chatErr && <p className="warning">{chatErr}</p>}
+
+      <form
+        className="neonComposer"
+        onSubmit={(e) => {
+          e.preventDefault()
+          send()
+        }}
+      >
+        {context?.title && (
+          <div className="neonAttachPill">
+            <span>
+              Attached friction context: <b>{context.title}</b> ({context.asks} interjections ·{' '}
+              {(context.friction || []).join(', ')})
+            </span>
+            <button type="button" onClick={() => setContext(null)} aria-label="Remove attached thread context">
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        <div className="neonComposerRow">
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault()
+                send()
+              }
+            }}
+            placeholder={
+              chatEnabled
+                ? 'Ask Neon how to automate a friction hotspot, review autonomy goals, or store a standing rule in Hindsight… (⌘+Enter to send)'
+                : 'Direct manager chat is available in single-owner live mode.'
+            }
+            disabled={!chatEnabled || sending}
+          />
+          <button type="submit" className="primary" disabled={!chatEnabled || sending || !input.trim()}>
+            <PaperPlaneRight size={15} weight="bold" />
+            {sending ? 'Sending…' : 'Send to Neon'}
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+export function FocusDashboard({
+  doc,
+  weights,
+  onEditMetrics,
+  openThread,
+  openProject,
+  live,
+  apiMode = 'single',
+  draftPrompt = '',
+  draftContext = null,
+  onClearDraft,
+}) {
   const manager = useMemo(() => deriveManager(doc), [doc])
   const custom = useMemo(() => computeCustomScore(manager, doc, weights), [manager, doc, weights])
   const [bucketFilter, setBucketFilter] = useState('')
@@ -772,6 +982,14 @@ export function FocusDashboard({ doc, weights, onEditMetrics, openThread, openPr
           </section>
         </aside>
       </div>
+
+      <NeonConsole
+        manager={manager}
+        apiMode={apiMode}
+        draftPrompt={draftPrompt}
+        draftContext={draftContext}
+        onClearDraft={onClearDraft}
+      />
     </div>
   )
 }

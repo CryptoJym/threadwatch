@@ -4,7 +4,7 @@ import { createHash, createHmac } from 'node:crypto'
 import sync from '../deploy/sync.mjs'
 import worker from '../deploy/worker.mjs'
 import { threadwatch } from '../deploy/board-api.mjs'
-import { totals, visible, reviews, series } from '../web/model.mjs'
+import { totals, visible, reviews, series, resolveReviewNav } from '../web/model.mjs'
 
 const sample = {
   id: 'thread',
@@ -66,6 +66,38 @@ test('A new outcome on a reviewed thread surfaces again', () => {
   assert.equal(reviews([sample], ['a'], false).length, 0)
   assert.equal(reviews([{ ...sample, review: 'b' }], ['a'], false).length, 1)
   assert.equal(reviews([{ ...sample, status: 'working' }], [], false).length, 0)
+})
+
+test('resolveReviewNav steps across review queue, wraps cleanly, and handles last/reviewed items', () => {
+  const q = [
+    { id: 't1', day: '2026-12-15', review: 'r1' },
+    { id: 't2', day: '2026-12-15', review: 'r2' },
+    { id: 't3', day: '2026-12-14', review: 'r3' },
+  ]
+  const first = resolveReviewNav(q, q[0], 0)
+  assert.equal(first.inQueue, true)
+  assert.equal(first.position, 1)
+  assert.equal(first.total, 3)
+  assert.equal(first.next.id, 't2')
+  assert.equal(first.prev.id, 't3')
+  assert.equal(first.afterApproveIndex, 0)
+
+  const last = resolveReviewNav(q, q[2], 2)
+  assert.equal(last.position, 3)
+  assert.equal(last.next.id, 't1')
+  assert.equal(last.prev.id, 't2')
+  assert.equal(last.afterApproveIndex, 0)
+
+  const only = resolveReviewNav([q[0]], q[0], 0)
+  assert.equal(only.inQueue, true)
+  assert.equal(only.next, null)
+  assert.equal(only.prev, null)
+
+  // Already reviewed item removed from queue still points Next to remaining item at fallbackIndex
+  const afterRemove = resolveReviewNav([q[1], q[2]], q[0], 0)
+  assert.equal(afterRemove.inQueue, false)
+  assert.equal(afterRemove.total, 2)
+  assert.equal(afterRemove.next.id, 't2')
 })
 
 test('Only valid recent signed uploads within byte limit can change a daily snapshot', async () => {
@@ -227,6 +259,114 @@ test('Quality stamp endpoint enforces origin/JSON, persists ratings, and clears 
   const cleared = await post('https://board.example', { id: 't1', rating: '' })
   assert.equal(cleared.status, 200)
   assert.deepEqual(cleared.body, { ok: true, stamps: {} })
+})
+
+test('Manager direct chat endpoints persist pending messages and HMAC sync delivers inbox & replies', async () => {
+  const rows = []
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          if (/where role='user' and status='pending'/i.test(sql)) {
+            return { results: rows.filter((r) => r.role === 'user' && r.status === 'pending') }
+          }
+          return { results: [...rows].reverse() }
+        },
+        bind(...args) {
+          return {
+            sql,
+            args,
+            async run() {
+              if (/^insert into manager_messages/i.test(sql)) {
+                if (args.length === 6) {
+                  rows.push({
+                    id: args[0],
+                    role: args[1],
+                    body: args[2],
+                    status: args[3],
+                    context_json: args[4],
+                    created_at: args[5],
+                  })
+                } else {
+                  rows.push({
+                    id: args[0],
+                    role: args[1],
+                    body: args[2],
+                    status: args[3],
+                    reply_to: args[4],
+                    memory_refs_json: args[5],
+                    model: args[6],
+                    effort: args[7],
+                    created_at: args[8],
+                    answered_at: args[9],
+                  })
+                }
+              } else if (/^update manager_messages/i.test(sql)) {
+                const target = rows.find((r) => r.id === args[2])
+                if (target) {
+                  target.status = args[0]
+                  target.answered_at = args[1]
+                }
+              }
+            },
+          }
+        },
+      }
+    },
+    async batch(stmts) {
+      for (const s of stmts) await s.run()
+      return stmts.map(() => ({}))
+    },
+  }
+  const reply = (body, status = 200) => ({ status, body })
+  const url = 'https://board.example/api/threads/manager/chat'
+  const posted = await threadwatch(
+    new Request(url, {
+      method: 'POST',
+      headers: { origin: 'https://board.example', 'content-type': 'application/json' },
+      body: JSON.stringify({ body: 'How do I automate this friction?', context: { title: 'Test' } }),
+    }),
+    db,
+    reply,
+  )
+  assert.equal(posted.status, 200)
+  assert.equal(posted.body.pendingCount, 1)
+
+  const secret = 'sync-secret'
+  const now = Math.floor(Date.now() / 1000)
+  const sign = (payload) => createHmac('sha256', secret).update(now + '.' + payload).digest('hex')
+  const inboxRes = await sync.fetch(
+    new Request('https://sync.example/manager/inbox', {
+      method: 'GET',
+      headers: { 'X-Time': String(now), 'X-Signature': sign('GET:/manager/inbox') },
+    }),
+    { SYNC_KEY: secret, THREADS: db },
+  )
+  assert.equal(inboxRes.status, 200)
+  const inbox = await inboxRes.json()
+  assert.equal(inbox.messages.length, 1)
+
+  const replyBody = JSON.stringify({
+    replyTo: inbox.messages[0].id,
+    body: 'Turn the recurring check into a preflight hook.',
+    memoryRefs: ['Prefers autonomous verification'],
+    model: 'gemini-4-neon',
+    effort: 'xhigh',
+  })
+  const replyRes = await sync.fetch(
+    new Request('https://sync.example/manager/reply', {
+      method: 'POST',
+      body: replyBody,
+      headers: { 'X-Time': String(now), 'X-Signature': sign(replyBody) },
+    }),
+    { SYNC_KEY: secret, THREADS: db },
+  )
+  assert.equal(replyRes.status, 200)
+
+  const finalChat = await threadwatch(new Request(url), db, reply)
+  assert.equal(finalChat.body.pendingCount, 0)
+  assert.equal(finalChat.body.messages.length, 2)
+  assert.equal(finalChat.body.messages[1].role, 'assistant')
 })
 
 test('Worker enforces cryptographic Access JWT, fail-closed allowlist, single-tenant guard, and explicit local dev', async () => {

@@ -760,7 +760,7 @@ class ManagerEngineTests(unittest.TestCase):
         mgr = doc["manager"]
         self.assertEqual(
             set(mgr.keys()),
-            {"scorecard", "buckets", "projects", "improvements", "agent"},
+            {"scorecard", "buckets", "projects", "improvements", "agent", "memory"},
         )
         for field in (
             "efficiency",

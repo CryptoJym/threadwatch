@@ -145,3 +145,41 @@ export function reviews(rows, seen, all) {
         b.last - a.last,
     )
 }
+
+export function resolveReviewNav(queue, current, fallbackIndex = 0) {
+  const list = Array.isArray(queue) ? queue : []
+  const total = list.length
+  if (!total || !current) {
+    return { inQueue: false, index: -1, position: 0, total, prev: null, prevIndex: -1, next: null, nextIndex: -1 }
+  }
+  const idx = list.findIndex((item) => item.id === current.id && item.day === current.day)
+  if (idx >= 0) {
+    const nextIndex = total > 1 ? (idx + 1) % total : -1
+    const prevIndex = total > 1 ? (idx - 1 + total) % total : -1
+    return {
+      inQueue: true,
+      index: idx,
+      position: idx + 1,
+      total,
+      prev: prevIndex >= 0 ? list[prevIndex] : null,
+      prevIndex,
+      next: nextIndex >= 0 ? list[nextIndex] : null,
+      nextIndex,
+      // Index of `next` after `current` is removed from `queue`
+      afterApproveIndex: nextIndex >= 0 ? (nextIndex > idx ? nextIndex - 1 : nextIndex) : 0,
+    }
+  }
+  const safe = ((fallbackIndex % total) + total) % total
+  const prevIndex = (safe - 1 + total) % total
+  return {
+    inQueue: false,
+    index: -1,
+    position: 0,
+    total,
+    prev: list[prevIndex] || null,
+    prevIndex,
+    next: list[safe] || null,
+    nextIndex: safe,
+    afterApproveIndex: safe,
+  }
+}

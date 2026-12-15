@@ -16,9 +16,16 @@ import {
   QualityObservatory,
   QualityStampBar,
   StudioCustomizer,
+  AmbientAudioControl,
+  TrendGoalsBar,
 } from './atelier.jsx'
 import { computeWindowComparison, shiftDayIso } from './windows.mjs'
-import { computeWorkQuality, loadQualityStamps, saveQualityStamps } from './quality.mjs'
+import {
+  computeWorkQuality,
+  loadQualityStamps,
+  saveQualityStamps,
+  analyzeThreadFriction,
+} from './quality.mjs'
 import {
   FocusDashboard,
   FocusStrip,
@@ -28,7 +35,7 @@ import {
   loadSavedWeights,
   normalizeWeights,
 } from './manager.jsx'
-import { avatar } from './levels.mjs'
+import { avatar, skins, xpForLevel, xpStepForLevel } from './levels.mjs'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -67,6 +74,7 @@ import {
   UsersThree,
   Copy,
   PaintBrushBroad,
+  Brain,
 } from '@phosphor-icons/react'
 import {
   ago,
@@ -84,6 +92,7 @@ import {
   visible,
   states,
   reviews,
+  resolveReviewNav,
 } from './model.mjs'
 
 const palette = {
@@ -278,9 +287,11 @@ function Score({ rows, live, onInfo, onLeague, doc }) {
     </section>
   )
 }
-function Ticker({ items, open, review }) {
-  const [index, go] = useState(0),
+function Ticker({ items, open, review, index, onIndex }) {
+  const [localIndex, setLocalIndex] = useState(0),
     [pause, setPause] = useState(false)
+  const curIdx = typeof index === 'number' ? index : localIndex
+  const go = typeof onIndex === 'function' ? onIndex : setLocalIndex
   const n = items.length
   useEffect(() => {
     if (pause || n < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -288,9 +299,9 @@ function Ticker({ items, open, review }) {
       if (!document.hidden) go((i) => (i + 1) % n)
     }, 12500)
     return () => clearInterval(tm)
-  }, [pause, n])
+  }, [pause, n, go])
   if (!n) return null
-  const idx = index % n,
+  const idx = ((curIdx % n) + n) % n,
     t = items[idx]
   return (
     <section
@@ -304,7 +315,7 @@ function Ticker({ items, open, review }) {
         <BellRinging size={18} weight="duotone" />
         {n} to review
       </button>
-      <button className="news" onClick={() => open(t)} key={t.id}>
+      <button className="news" onClick={() => open(t, { fromQueue: true, queueIndex: idx })} key={t.id}>
         <span>{t.company === 'Sorting' ? t.title : t.project + ' · ' + t.title}</span>
         <span className="newsState">
           {t.status === 'done' ? 'finished' : t.error ? 'hit an error' : 'stopped'} · {ago(t.last)}
@@ -480,13 +491,88 @@ function Projects({ rows, full, open, viewAll, manager }) {
     </section>
   )
 }
-function Detail({ t, seen, mark, showProject, qualityStamp = '', onStamp }) {
+function Detail({
+  t,
+  seen,
+  mark,
+  showProject,
+  qualityStamp = '',
+  onStamp,
+  reviewNav = null,
+  onStep,
+  onClose,
+  onAskNeon,
+  busy = false,
+}) {
   const s = totals([t])
+  const diag = analyzeThreadFriction(t)
   const tasks = Array.isArray(t.tasks) ? t.tasks : []
   const hosts = Array.isArray(t.hosts) ? t.hosts : []
   const stampKey = t.id || t.review
+  const topRef = useRef(null)
+  const isReviewable = ['stopped', 'done'].includes(t.status)
+  const hasNext = Boolean(reviewNav?.next)
+  const hasPrev = Boolean(reviewNav?.prev)
+
+  useEffect(() => {
+    const dlg = topRef.current?.closest('dialog')
+    if (dlg) dlg.scrollTop = 0
+  }, [t.id, t.day])
+
+  useEffect(() => {
+    if (!reviewNav || !onStep) return
+    const onKey = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const tag = e.target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (e.key === 'ArrowRight' && reviewNav.next) {
+        e.preventDefault()
+        onStep(reviewNav.next, reviewNav.nextIndex)
+      } else if (e.key === 'ArrowLeft' && reviewNav.prev) {
+        e.preventDefault()
+        onStep(reviewNav.prev, reviewNav.prevIndex)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [reviewNav, onStep])
+
   return (
-    <>
+    <div ref={topRef} className="detailBody">
+      {reviewNav && reviewNav.total > 0 && (
+        <div className="reviewQueueBar">
+          <span className="reviewQueueMeta">
+            <BellRinging size={14} weight="duotone" />
+            {reviewNav.inQueue ? (
+              <>
+                Review <strong>{reviewNav.position}</strong> of <strong>{reviewNav.total}</strong>
+              </>
+            ) : (
+              <>
+                <strong>{reviewNav.total}</strong> remaining to review
+              </>
+            )}
+          </span>
+          <div className="reviewQueueStep">
+            <button
+              type="button"
+              disabled={!hasPrev || busy}
+              onClick={() => hasPrev && onStep?.(reviewNav.prev, reviewNav.prevIndex)}
+              aria-label="Previous review item"
+            >
+              <CaretLeft /> Prev
+            </button>
+            <button
+              type="button"
+              disabled={!hasNext || busy}
+              onClick={() => hasNext && onStep?.(reviewNav.next, reviewNav.nextIndex)}
+              aria-label="Next review item"
+            >
+              Next <CaretRight />
+            </button>
+          </div>
+        </div>
+      )}
       <div className="eyebrow">
         <Agent agent={t.agent} />
         {t.agent || 'Agent'} {hosts.length > 0 && <><span>·</span> {hosts.join(' + ')}</>}
@@ -515,8 +601,59 @@ function Detail({ t, seen, mark, showProject, qualityStamp = '', onStamp }) {
         </p>
       )}
       <div className="detailStats">
-        {word(s.asks, 'interaction')} · {s.replies} agent {s.replies === 1 ? 'reply' : 'replies'} · {s.xp} XP
+        {word(s.asks, 'interaction')} · {s.replies} agent {s.replies === 1 ? 'reply' : 'replies'} · {diag.autonomyRatio}×
+        autonomy · {diag.leverageXp} leverage XP
       </div>
+      {diag.hasFriction && (
+        <div className="detailFrictionBox" role="region" aria-label="Thread friction breakdown">
+          <div className="detailFrictionHead">
+            <b>Why this thread registered friction</b>
+            <div className="xrayChips">
+              {diag.reasons.map((r) => (
+                <span key={r.code} className={'frictionChip code-' + r.code}>
+                  {r.label}
+                </span>
+              ))}
+            </div>
+          </div>
+          <ul>
+            {diag.reasons.map((r) => (
+              <li key={r.code}>
+                <b>{r.label}:</b> {r.detail}
+              </li>
+            ))}
+          </ul>
+          <div className="detailFrictionFoot">
+            <small>
+              <b>How to automate:</b> {diag.reasons[0]?.automationHint}
+            </small>
+            {onAskNeon && (
+              <button
+                type="button"
+                className="outline"
+                onClick={() =>
+                  onAskNeon(
+                    `Why did "${t.title}" (${t.agent}, ${t.project}) trigger friction (${diag.reasons
+                      .map((r) => `${r.label}: ${r.detail}`)
+                      .join('; ')}) and what exact automation, skill, or guard should we build so I don't have to interject next time?`,
+                    {
+                      id: t.id,
+                      title: t.title,
+                      project: t.project,
+                      agent: t.agent,
+                      asks: diag.asks,
+                      tasksDone: diag.tasksDone,
+                      friction: diag.reasons.map((r) => r.label),
+                    },
+                  )
+                }
+              >
+                <Brain size={14} weight="duotone" /> Ask Neon how to automate
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {onStamp && (
         <div className="detailQualityRow">
           <span>Your quality rating</span>
@@ -543,20 +680,69 @@ function Detail({ t, seen, mark, showProject, qualityStamp = '', onStamp }) {
         </section>
       ))}
       {t.pending && <p className="note">Neon has an update queued. Totals may change.</p>}
-      <div className="actions">
-        {t.link && (
-          <a className="outline" href={'codex://threads/' + t.link}>
-            Open in Codex <ArrowUpRight />
-          </a>
-        )}
-        {['stopped', 'done'].includes(t.status) && (
-          <button className={seen ? 'outline' : 'primary'} onClick={() => mark(t)}>
-            {seen ? <ArrowCounterClockwise /> : <Check />}
-            {seen ? 'Undo review' : 'Mark reviewed'}
-          </button>
-        )}
+      <div className="actions detailActions">
+        <div className="actionGroup">
+          {t.link && (
+            <a className="outline" href={'codex://threads/' + t.link}>
+              Open in Codex <ArrowUpRight />
+            </a>
+          )}
+          {onClose && (
+            <button type="button" className="outline" onClick={onClose}>
+              Close
+            </button>
+          )}
+        </div>
+        <div className="actionGroup">
+          {isReviewable && !seen && hasNext && (
+            <button
+              type="button"
+              className="outline"
+              disabled={busy}
+              onClick={() => onStep?.(reviewNav.next, reviewNav.nextIndex)}
+            >
+              Next <CaretRight />
+            </button>
+          )}
+          {isReviewable && !seen && (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                mark(t, {
+                  advanceTo: hasNext ? reviewNav.next : null,
+                  nextQueueIndex: hasNext ? reviewNav.afterApproveIndex : 0,
+                  closeAfter: Boolean(reviewNav && !hasNext),
+                })
+              }
+            >
+              <Check />
+              {hasNext ? 'Approve & Next' : reviewNav ? 'Approve & Close' : 'Mark reviewed'}
+              {hasNext && <ArrowRight />}
+            </button>
+          )}
+          {isReviewable && seen && (
+            <>
+              <button type="button" className="outline" disabled={busy} onClick={() => mark(t)}>
+                <ArrowCounterClockwise />
+                Undo review
+              </button>
+              {hasNext && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => onStep?.(reviewNav.next, reviewNav.nextIndex)}
+                >
+                  Next <ArrowRight />
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
-    </>
+    </div>
   )
 }
 function System({ doc, refresh, stale }) {
@@ -607,18 +793,22 @@ function System({ doc, refresh, stale }) {
 }
 function Rules({ rows, player }) {
   const s = totals(rows)
+  const av = player ? avatar(player) : null
+  const leverageTotal = (Array.isArray(rows) ? rows : []).reduce((n, t) => n + analyzeThreadFriction(t).leverageXp, 0)
   return (
     <>
       <div className="eyebrow">
         <Trophy />
-        Daily score
+        Scaling XP &amp; Autonomy Rules
       </div>
-      <h2>{format(s.xp)} XP earned</h2>
+      <h2>
+        {format(s.xp)} XP earned · {format(leverageTotal)} Leverage XP
+      </h2>
       <div className="rulelist">
         {[
-          [s.asks, 'interactions', 1],
           [s.done, 'tasks completed', 10],
           [s.steps, 'subtasks completed', 3],
+          [s.asks, 'interactions (capped at 3/thread for leverage XP)', 1],
         ].map(([n, label, points]) => (
           <div key={label}>
             <span>
@@ -629,13 +819,14 @@ function Rules({ rows, player }) {
         ))}
       </div>
       <p>
-        Each local calendar day starts a fresh score. The total above follows the current filters. Your profile keeps the
-        XP you earn across all your work.
+        Autonomy-first rule: threads that ship verified tasks with ≤ 3 human interjections earn a{' '}
+        <b>1.35× Ghost Autonomy bonus</b>. High-interjection hand-holding threads cap interaction XP at 3 per thread so
+        babysitting an agent never out-scores real automation.
       </p>
-      {player && (
+      {player && av && (
         <>
           <h3>
-            Level {player.level} · {avatar(player).title}
+            LV {av.level} · {av.title} ({av.layerTag})
           </h3>
           <div className="rulelist">
             <div>
@@ -649,16 +840,29 @@ function Rules({ rows, player }) {
               <b>+{format(player.bonus)} XP</b>
             </div>
             <div>
-              <span>Avatar total</span>
+              <span>Cumulative Avatar XP</span>
               <b>{format(player.xp)} XP</b>
             </div>
+            <div>
+              <span>
+                Progress to LV {av.level + 1} (step scales: {format(av.stepSize)} XP)
+              </span>
+              <b>
+                {format(av.intoLevel)} / {format(av.stepSize)} XP
+              </b>
+            </div>
           </div>
-          <p>
-            Every 1,000 XP earns a permanent level. The History tab shows recovered inputs and completed plan
-            steps. Work email, meetings, Git activity and saved edits earn no XP. Your highest daily count of
-            accounts you outrank on the public board earns 10 XP each. Ties earn no bonus. Ranks with private
-            work included are for comparison only.
-          </p>
+          <h3>Wired Rank Ladder (400 + 140 × (L−1) XP per level)</h3>
+          <div className="rulelist">
+            {skins.map(([rankTitle, unlock, layerTag]) => (
+              <div key={rankTitle}>
+                <span>
+                  {layerTag} · <b>{rankTitle}</b> (LV {unlock})
+                </span>
+                <b>{format(xpForLevel(unlock))} XP</b>
+              </div>
+            ))}
+          </div>
         </>
       )}
       <p>
@@ -1162,6 +1366,7 @@ function App() {
     [tab, changeTab] = useState(() => (initialJoinCode ? 'League' : TAB_FROM_HASH[location.hash] || 'Overview'))
   const [f, filters] = useState(defaultFilters),
     [dialog, modal] = useState(null),
+    [tickerIndex, setTickerIndex] = useState(0),
     [all, showAll] = useState(false),
     [bump, reload] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -1180,9 +1385,16 @@ function App() {
   const [windowDocs, setWindowDocs] = useState({})
   const [qualityStamps, setQualityStamps] = useState(loadQualityStamps)
   const [celebrate, setCelebrate] = useState(null)
+  const [neonDraft, setNeonDraft] = useState({ prompt: '', context: null })
   const handledDeepLinkRef = useRef(false)
   const skin = studioPrefs.theme
   const setSkin = (nextTheme) => updateStudioPrefs({ theme: nextTheme })
+  const askNeon = (prompt, context = null) => {
+    modal(null)
+    setNeonDraft({ prompt, context })
+    history.replaceState(null, '', location.pathname + (HASH_FROM_TAB.Focus || '#focus'))
+    changeTab('Focus')
+  }
 
   const stampThreadQuality = (threadId, rating) => {
     if (!threadId) return
@@ -1692,12 +1904,30 @@ function App() {
     (Date.now() / 1000 - doc.published > 100 ||
       !doc.sources?.length ||
       doc.sources?.some((h) => Date.now() / 1000 - h.at > 110 || Object.values(h.adapters).includes('partial')))
-  const open = (t) => modal({ type: 'thread', t }),
+  const open = (t, opts = {}) =>
+      modal({
+        type: 'thread',
+        t,
+        fromQueue: Boolean(opts.fromQueue),
+        queueIndex: typeof opts.queueIndex === 'number' ? opts.queueIndex : 0,
+      }),
     project = (k) => modal({ type: 'project', key: k })
   const current =
     dialog?.type === 'thread' &&
     ([...doc.threads, ...(doc.carry || [])].find((t) => t.id === dialog.t.id && t.day === dialog.t.day) ||
       dialog.t)
+  const reviewNav =
+    dialog?.type === 'thread' && current
+      ? (() => {
+          const navState = resolveReviewNav(queue, current, dialog.queueIndex || 0)
+          return dialog.fromQueue || navState.inQueue ? navState : null
+        })()
+      : null
+  const stepReview = (nextThread, nextIndex = 0) => {
+    if (!nextThread) return
+    setTickerIndex(Math.max(0, nextIndex))
+    modal({ type: 'thread', t: nextThread, fromQueue: true, queueIndex: Math.max(0, nextIndex) })
+  }
   const projectRows = dialog?.type === 'project' ? base.filter((t) => projectKey(t) === dialog.key) : []
   const scopes = [
     ['', 'All work'],
@@ -1708,8 +1938,8 @@ function App() {
       .sort()
       .map((c) => [c, c]),
   ]
-  async function mark(t) {
-    if (busy) return
+  async function mark(t, opts = {}) {
+    if (busy) return false
     setBusy(true)
     const seen = !doc.seen.includes(t.review)
     const reviewEndpoint = apiMode === 'v1' ? '/api/v1/board/review' : '/api/threads/review'
@@ -1727,15 +1957,28 @@ function App() {
       }))
       if (seen) {
         const s = totals([t])
+        const remainingAfter = Math.max(0, queue.length - (queue.some((x) => x.review === t.review) ? 1 : 0))
         setCelebrate({
           id: Date.now(),
-          title: 'Thread Cleared',
-          detail: `${t.project || 'Workspace'} · +${format(s.xp)} XP verified`,
+          title: remainingAfter === 0 && opts.closeAfter ? 'Review Queue Clear!' : 'Thread Cleared',
+          detail:
+            remainingAfter > 0
+              ? `${t.project || 'Workspace'} · ${remainingAfter} left to review`
+              : `${t.project || 'Workspace'} · +${format(s.xp)} XP verified`,
         })
+        if (opts.advanceTo) {
+          const nextIdx = Math.max(0, opts.nextQueueIndex || 0)
+          setTickerIndex(nextIdx)
+          modal({ type: 'thread', t: opts.advanceTo, fromQueue: true, queueIndex: nextIdx })
+        } else if (opts.closeAfter) {
+          modal(null)
+        }
       }
       refresh()
+      return true
     } catch {
       fail('Review could not be saved. Try again.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -1838,13 +2081,15 @@ function App() {
 
   const overviewModules = {
     hero: (
-      <ChronoHorizonHero
-        key="hero"
-        comp={windowComp}
-        doc={doc}
-        onLeague={() => nav('League')}
-        onInfo={() => modal({ type: 'xp' })}
-      />
+      <div key="hero" className="heroStack">
+        <ChronoHorizonHero
+          comp={windowComp}
+          doc={doc}
+          onLeague={() => nav('League')}
+          onInfo={() => modal({ type: 'xp' })}
+        />
+        <TrendGoalsBar trendGoals={windowComp.trendGoals} onAskNeon={askNeon} />
+      </div>
     ),
     quality: (
       <QualityObservatory
@@ -1873,6 +2118,8 @@ function App() {
         selectedAgent={f.agent}
         onSelectAgent={(v) => filter({ agent: v })}
         onOpenWorkflows={() => nav('Workflows')}
+        onOpenThread={open}
+        onAskNeon={askNeon}
       />
     ),
     quests: (
@@ -1909,6 +2156,7 @@ function App() {
             ))}
           </nav>
           <div className="rightnav">
+            <AmbientAudioControl />
             <SkinSwitcher skin={skin} onChange={setSkin} />
             <button
               className="studioBtn"
@@ -2030,6 +2278,8 @@ function App() {
           <Ticker
             items={queue}
             open={open}
+            index={tickerIndex}
+            onIndex={setTickerIndex}
             review={() => {
               changeTab('Review')
               filter({ search: '', status: '' })
@@ -2058,6 +2308,7 @@ function App() {
           />
         ) : workflowsView ? (
           <div className="workflowsPage">
+            <TrendGoalsBar trendGoals={windowComp.trendGoals} onAskNeon={askNeon} />
             <QualityObservatory
               comp={windowComp}
               manager={derivedManager}
@@ -2076,6 +2327,8 @@ function App() {
               quality={windowQuality}
               selectedAgent={f.agent}
               onSelectAgent={(v) => filter({ agent: v })}
+              onOpenThread={open}
+              onAskNeon={askNeon}
               full
             />
           </div>
@@ -2084,6 +2337,10 @@ function App() {
             doc={doc}
             weights={selfWeights}
             live={live}
+            apiMode={apiMode}
+            draftPrompt={neonDraft.prompt}
+            draftContext={neonDraft.context}
+            onClearDraft={() => setNeonDraft({ prompt: '', context: null })}
             openThread={open}
             openProject={project}
             onEditMetrics={() => {
@@ -2160,13 +2417,13 @@ function App() {
                   </button>
                 </div>
               )}
-              {(needs ? display : rows).map((t) => (
+              {(needs ? display : rows).map((t, rowIdx) => (
                 <Thread
                   key={t.id}
                   t={t}
                   live={live}
                   reviewed={needs && doc.seen.includes(t.review)}
-                  open={open}
+                  open={(item) => open(item, needs ? { fromQueue: true, queueIndex: rowIdx } : {})}
                 />
               ))}
               {!(needs ? display : rows).length && (
@@ -2239,6 +2496,11 @@ function App() {
               seen={doc.seen.includes(current.review)}
               qualityStamp={qualityStamps[current.id || current.review] || ''}
               onStamp={stampThreadQuality}
+              reviewNav={reviewNav}
+              onStep={stepReview}
+              onClose={() => modal(null)}
+              onAskNeon={askNeon}
+              busy={busy}
               showProject={() => {
                 if (current.day) {
                   changeDay(current.day)

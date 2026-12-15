@@ -1578,6 +1578,17 @@ dialog:has(.studioDrawer) {
   }
 }
 
+.heroStack {
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 1360px) {
+  .ambientLabel {
+    display: none;
+  }
+}
+
 @media (max-width: 1020px) {
   .chronoHero {
     grid-template-columns: 1fr;
@@ -1649,5 +1660,895 @@ dialog:has(.studioDrawer) {
   }
   .workflowGrid {
     grid-template-columns: 1fr;
+  }
+  .reviewQueueBar {
+    padding-right: 36px;
+    gap: 8px;
+  }
+  .detailActions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .detailActions .actionGroup {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .detailActions .actionGroup > * {
+    flex: 1;
+  }
+}
+
+/* ==========================================================================
+   Review Queue Stepper (Detail Modal)
+   ========================================================================== */
+.reviewQueueBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: -4px 0 14px;
+  padding: 8px 42px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.reviewQueueMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.reviewQueueMeta strong {
+  font-family: var(--mono);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.reviewQueueStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reviewQueueStep button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.reviewQueueStep button:not(:disabled):hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.reviewQueueStep button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.detailActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.detailActions .actionGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detailActions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ==========================================================================
+   Ambient Synth Control, Trend Goals HUD, Friction X-Ray & Neon Hindsight Console
+   ========================================================================== */
+.ambientAudioWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line-strong);
+  box-shadow: 0 2px 0 var(--shadow-hard);
+}
+
+.ambientBtn,
+.ambientTuneBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 31px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ambientBtn {
+  padding: 0 9px;
+}
+
+.ambientBtn.playing {
+  color: var(--accent);
+}
+
+.ambientTuneBtn {
+  padding: 0 7px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.ambientBtn:hover,
+.ambientTuneBtn:hover {
+  color: var(--accent);
+}
+
+.eqBars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+
+.eqBars i {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: eqPulse 0.9s ease-in-out infinite alternate;
+}
+
+.eqBars i:nth-child(1) { height: 5px; animation-delay: 0s; }
+.eqBars i:nth-child(2) { height: 11px; animation-delay: 0.18s; }
+.eqBars i:nth-child(3) { height: 7px; animation-delay: 0.34s; }
+.eqBars i:nth-child(4) { height: 10px; animation-delay: 0.52s; }
+
+@keyframes eqPulse {
+  from { transform: scaleY(0.35); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eqBars i { animation: none; }
+}
+
+.ambientPopover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 90;
+  width: 256px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  display: grid;
+  gap: 10px;
+}
+
+.ambientPopHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.ambientPopHead button {
+  font-size: 16px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+.ambientTrackList {
+  display: grid;
+  gap: 6px;
+}
+
+.ambientTrackItem {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.ambientTrackItem.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ambientTrackItem b {
+  font-family: var(--font-display);
+  font-size: 12px;
+}
+
+.ambientTrackItem small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ambientVolRow {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ambientVolRow input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.layerTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+  border: 1px solid rgba(184, 140, 255, 0.35);
+}
+
+.kpiSubTag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* Trend-Calibrated Protocol Goals HUD */
+.trendGoalsDeck {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  box-shadow: 0 4px 0 var(--shadow-hard);
+  display: grid;
+  gap: 14px;
+}
+
+.trendGoalsHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.trendGoalsHead h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+.trendGoalsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.trendGoalCard {
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 7px;
+}
+
+.trendGoalCard.met {
+  border-color: var(--mint);
+}
+
+.trendGoalTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.trendGoalTop span {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.trendGoalTop b {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.trendGoalTop b.goodTxt {
+  color: var(--mint);
+}
+
+.trendGoalTop small {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.trendGoalTrack {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.trendGoalTrack span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.trendGoalTrack span.good {
+  background: var(--mint);
+}
+
+.trendGoalHint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* Friction Glossary, Agent X-Ray & Thread Friction Callouts */
+.wfMastTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.glossaryToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.glossaryToggle.active,
+.glossaryToggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.frictionGlossary {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  display: grid;
+  gap: 12px;
+}
+
+.frictionGlossaryHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--accent);
+}
+
+.frictionGlossaryHead b {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.frictionGlossaryHead small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.frictionDefGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.frictionDefCard {
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.frictionDefCard p {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.frictionDefCard small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.frictionChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  width: fit-content;
+}
+
+.frictionChip.mini {
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+.frictionChip.code-error {
+  background: var(--hazard-soft);
+  color: var(--hazard);
+  border: 1px solid rgba(255, 69, 131, 0.4);
+}
+
+.frictionChip.code-handholding {
+  background: rgba(247, 197, 82, 0.16);
+  color: var(--gold-ink);
+  border: 1px solid rgba(247, 197, 82, 0.42);
+}
+
+.frictionChip.code-stalled {
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+  border: 1px solid rgba(184, 140, 255, 0.4);
+}
+
+.frictionChip.code-unclosed_churn {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(54, 245, 214, 0.35);
+}
+
+.wfCardClickArea {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+
+.wfFrictionFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.wfFrictionChips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.wfInspectBtn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wfInspectBtn.active,
+.wfInspectBtn:hover {
+  border-color: var(--hazard);
+  color: var(--hazard);
+}
+
+.wfCleanTag {
+  font-size: 11.5px;
+  color: var(--mint);
+  font-weight: 600;
+}
+
+.frictionXrayPanel {
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.xrayList {
+  display: grid;
+  gap: 10px;
+}
+
+.xrayRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.xrayMain {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.xrayMain b {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.xrayMain p {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.xrayChips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.xrayStat {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.xrayHint {
+  font-size: 11.5px;
+  color: var(--accent);
+}
+
+.xrayActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.detailFrictionBox {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--hazard-soft);
+  border: 1px solid rgba(255, 69, 131, 0.35);
+  display: grid;
+  gap: 8px;
+}
+
+.detailFrictionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.detailFrictionHead b {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hazard);
+}
+
+.detailFrictionBox ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.detailFrictionFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.detailFrictionFoot small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Interactive Neon xhigh + Hindsight Direct Console */
+.neonConsoleBox {
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  box-shadow: 0 4px 0 var(--shadow-hard);
+  display: grid;
+  gap: 14px;
+}
+
+.neonConsoleHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.neonConsoleHead h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  margin-top: 2px;
+}
+
+.hindsightBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--cobalt-soft);
+  border: 1px solid rgba(184, 140, 255, 0.42);
+  color: var(--cobalt);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.neonQuickPrompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.neonQuickChip {
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+}
+
+.neonQuickChip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.neonChatFeed {
+  display: grid;
+  gap: 10px;
+  max-height: 440px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.neonChatMsg {
+  padding: 11px 13px;
+  border-radius: 9px;
+  display: grid;
+  gap: 6px;
+  max-width: 92%;
+}
+
+.neonChatMsg.role-user {
+  justify-self: end;
+  background: var(--accent-soft);
+  border: 1px solid rgba(54, 245, 214, 0.35);
+}
+
+.neonChatMsg.role-assistant {
+  justify-self: start;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+}
+
+.neonChatMsgHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.neonChatMsgHead b {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.neonChatMsgBody {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.neonMemRefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+}
+
+.neonMemChip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+}
+
+.neonChatPending {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  padding: 8px 12px;
+}
+
+.neonComposer {
+  display: grid;
+  gap: 8px;
+}
+
+.neonAttachPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--cobalt-soft);
+  border: 1px solid rgba(184, 140, 255, 0.4);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.neonComposerRow {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.neonComposerRow textarea {
+  flex: 1;
+  min-height: 46px;
+  max-height: 140px;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line-strong);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.neonComposerRow textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.heroStack {
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 1360px) {
+  .ambientLabel {
+    display: none;
+  }
+}
+
+@media (max-width: 1020px) {
+  .trendGoalsGrid,
+  .frictionDefGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 710px) {
+  .ambientLabel {
+    display: none;
+  }
+  .trendGoalsGrid,
+  .frictionDefGrid {
+    grid-template-columns: 1fr;
+  }
+  .xrayRow {
+    flex-direction: column;
+  }
+  .xrayActions {
+    width: 100%;
+  }
+  .neonComposerRow {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
