@@ -1583,10 +1583,20 @@ dialog:has(.studioDrawer) {
   gap: 16px;
 }
 
-@media (max-width: 1360px) {
-  .ambientLabel {
-    display: none;
-  }
+header .nav {
+  gap: 20px;
+}
+
+header .nav nav {
+  gap: 18px;
+}
+
+header .rightnav {
+  gap: 8px;
+}
+
+header .ambientLabel {
+  display: none;
 }
 
 @media (max-width: 1020px) {
@@ -1744,11 +1754,16 @@ dialog:has(.studioDrawer) {
 }
 
 .detailActions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 16px;
+  padding: 14px 0 6px;
+  margin-bottom: -6px;
+  background: var(--surface);
   border-top: 1px solid var(--line);
 }
 
@@ -2520,10 +2535,20 @@ dialog:has(.studioDrawer) {
   gap: 16px;
 }
 
-@media (max-width: 1360px) {
-  .ambientLabel {
-    display: none;
-  }
+header .nav {
+  gap: 20px;
+}
+
+header .nav nav {
+  gap: 18px;
+}
+
+header .rightnav {
+  gap: 8px;
+}
+
+header .ambientLabel {
+  display: none;
 }
 
 @media (max-width: 1020px) {
@@ -2534,6 +2559,27 @@ dialog:has(.studioDrawer) {
 }
 
 @media (max-width: 710px) {
+  header .rightnav {
+    gap: 5px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  header .skinDeck {
+    padding: 3px 4px;
+    gap: 3px;
+  }
+  header .skinDeck .skinDeckIcon {
+    display: none;
+  }
+  header .skinDeck .skinChip {
+    padding: 3px;
+  }
+  header .ambientBtn {
+    padding: 0 7px;
+  }
+  header .ambientTuneBtn {
+    padding: 0 6px;
+  }
   .ambientLabel {
     display: none;
   }

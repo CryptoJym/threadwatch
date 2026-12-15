@@ -104,14 +104,15 @@ export function PlayerDock({ doc, onLeague, onInfo, xp }) {
 }
 
 export function LevelUp({ doc, live, onLeague }) {
-  const level = doc.player?.level
+  const scaled = doc.player ? avatar(doc.player) : null
+  const level = scaled?.level
   const [notice, set] = useState(null)
   useEffect(() => {
     if (!level || !live) return
     try {
-      const last = Number(localStorage.getItem('tw.avatar.level'))
+      const last = Number(localStorage.getItem('tw.avatar.scaledLevel'))
       if (last && level > last) set(level)
-      if (level > last) localStorage.setItem('tw.avatar.level', level)
+      if (level > last) localStorage.setItem('tw.avatar.scaledLevel', level)
     } catch {}
   }, [level, live])
   useEffect(() => {
