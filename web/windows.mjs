@@ -313,8 +313,9 @@ export function computeWindowComparison({
   nowSec = Math.floor(Date.now() / 1000),
 }) {
   const opt = PERIOD_OPTIONS.find((p) => p.id === windowId) || PERIOD_OPTIONS[0]
-  const anchorDay = doc?.day || today()
-  const isLiveToday = anchorDay === today()
+  const liveDay = new Intl.DateTimeFormat('sv-SE', { timeZone: zone }).format(new Date(nowSec * 1000))
+  const anchorDay = doc?.day || liveDay || today()
+  const isLiveToday = anchorDay === liveDay
   const curMin = isLiveToday ? minutes(nowSec) : 1439
   const curHour = Math.floor(curMin / 60)
   const historyMap = unpackHistoryMap(doc?.history || doc?.archive)

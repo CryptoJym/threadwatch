@@ -3,12 +3,52 @@ function isJsonContentType(request) {
   return ct.split(';')[0].trim().toLowerCase() === 'application/json'
 }
 
+const VALID_QUALITY_RATINGS = new Set(['', 'craft', 'solid', 'rework'])
+
+async function readQualityStamps(db) {
+  try {
+    const res = await db.prepare('select id, rating from quality_stamps order by at desc limit 2000').all()
+    const stamps = {}
+    for (const row of res?.results || []) {
+      if (row && typeof row.id === 'string' && VALID_QUALITY_RATINGS.has(row.rating) && row.rating) {
+        stamps[row.id] = row.rating
+      }
+    }
+    return stamps
+  } catch {
+    return {}
+  }
+}
+
 export async function threadwatch(request, db, reply) {
   const url = new URL(request.url)
   const path = url.pathname
   if (path === '/api/threads/impact' && request.method === 'GET') {
     const result = await db.prepare('select data from impact_reviews order by end_day desc limit 1').first()
     return result ? reply(JSON.parse(result.data)) : reply({ error: 'No completed review' }, 404)
+  }
+  if (path === '/api/threads/quality' && request.method === 'GET') {
+    return reply({ stamps: await readQualityStamps(db) })
+  }
+  if (path === '/api/threads/quality' && request.method === 'POST') {
+    if (request.headers.get('Origin') !== url.origin || !isJsonContentType(request)) {
+      return reply({ error: 'Invalid origin' }, 403)
+    }
+    const data = await request.json().catch(() => null)
+    const id = typeof data?.id === 'string' ? data.id.trim() : ''
+    const rating = typeof data?.rating === 'string' ? data.rating.trim() : null
+    if (!id || id.length > 128 || rating === null || !VALID_QUALITY_RATINGS.has(rating)) {
+      return reply({ error: 'Invalid quality rating' }, 400)
+    }
+    if (rating) {
+      await db
+        .prepare('insert or replace into quality_stamps(id, rating, at) values(?, ?, unixepoch())')
+        .bind(id, rating)
+        .run()
+    } else {
+      await db.prepare('delete from quality_stamps where id=?').bind(id).run()
+    }
+    return reply({ ok: true, stamps: await readQualityStamps(db) })
   }
   if (path === '/api/threads/review' && request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin || !isJsonContentType(request)) {

@@ -180,6 +180,55 @@ test('Review endpoint checks browser origin, exact JSON media type, and handles 
   assert.match(calls[1][0], /^delete from seen/)
 })
 
+test('Quality stamp endpoint enforces origin/JSON, persists ratings, and clears cleanly', async () => {
+  const url = 'https://board.example/api/threads/quality'
+  const store = new Map()
+  const db = {
+    prepare(sql) {
+      return {
+        async all() {
+          return { results: [...store.entries()].map(([id, rating]) => ({ id, rating })) }
+        },
+        bind(...args) {
+          return {
+            async run() {
+              if (/^insert or replace into quality_stamps/i.test(sql)) {
+                store.set(args[0], args[1])
+              } else if (/^delete from quality_stamps/i.test(sql)) {
+                store.delete(args[0])
+              }
+            },
+          }
+        },
+      }
+    },
+  }
+  const reply = (body, status = 200) => ({ status, body })
+  const post = (origin, body, contentType = 'application/json') =>
+    threadwatch(
+      new Request(url, {
+        method: 'POST',
+        headers: { origin, 'content-type': contentType },
+        body: JSON.stringify(body),
+      }),
+      db,
+      reply,
+    )
+
+  assert.equal((await threadwatch(new Request(url), db, reply)).body.stamps && Object.keys((await threadwatch(new Request(url), db, reply)).body.stamps).length, 0)
+  assert.equal((await post('https://evil.example', { id: 't1', rating: 'craft' })).status, 403)
+  assert.equal((await post('https://board.example', { id: 't1', rating: 'craft' }, 'text/plain')).status, 403)
+  assert.equal((await post('https://board.example', { id: 't1', rating: 'bogus' })).status, 400)
+  const saved = await post('https://board.example', { id: 't1', rating: 'craft' })
+  assert.equal(saved.status, 200)
+  assert.deepEqual(saved.body, { ok: true, stamps: { t1: 'craft' } })
+  const fetched = await threadwatch(new Request(url), db, reply)
+  assert.deepEqual(fetched.body, { stamps: { t1: 'craft' } })
+  const cleared = await post('https://board.example', { id: 't1', rating: '' })
+  assert.equal(cleared.status, 200)
+  assert.deepEqual(cleared.body, { ok: true, stamps: {} })
+})
+
 test('Worker enforces cryptographic Access JWT, fail-closed allowlist, single-tenant guard, and explicit local dev', async () => {
   const { jwksJson, signJwt } = await makeRsaAccessFixture()
   const nowSec = Math.floor(Date.now() / 1000)

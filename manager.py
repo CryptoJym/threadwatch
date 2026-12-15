@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1693,8 +1694,15 @@ def transcript_log_path(conversation_id: str) -> Path:
     )
 
 
-def ask_manager(prompt: str, conversation_id: str | None = None) -> tuple[dict, str]:
-    """Invoke `agy` pinned strictly to configured manager model and effort."""
+class QuotaReachedError(RuntimeError):
+    """Raised when the local Antigravity CLI reports quota exhaustion."""
+
+
+_retry_local_at = 0.0
+
+
+def ask_manager_local(prompt: str, conversation_id: str | None = None) -> tuple[dict, str]:
+    """Invoke local `agy` pinned strictly to configured manager model and effort."""
     model = config.manager_model()
     effort = config.manager_effort()
     frame = {"event": "user", "message": {"content": [{"type": "text", "text": prompt}]}}
@@ -1749,6 +1757,8 @@ def ask_manager(prompt: str, conversation_id: str | None = None) -> tuple[dict, 
 
     result = next((r["result"] for r in reversed(lines) if r.get("event") == "result"), {})
     if proc.returncode or result.get("status") != "SUCCESS":
+        if "quota reached" in str(result.get("error", "")).lower():
+            raise QuotaReachedError("Manager quota reached")
         raise RuntimeError("Manager unavailable")
 
     conv_id = str(result.get("conversation_id") or conversation_id or "").strip()
@@ -1778,6 +1788,74 @@ def ask_manager(prompt: str, conversation_id: str | None = None) -> tuple[dict, 
     if not isinstance(parsed, dict):
         raise RuntimeError("Manager response must be a JSON object")
     return parsed, conv_id
+
+
+def ask_manager_peer(prompt: str, conversation_id: str | None = None) -> tuple[dict, str]:
+    """Run ask_manager_local on a configured SSH peer origin when local quota is exhausted."""
+    host = config.manager_fallback_host()
+    if not host:
+        raise QuotaReachedError("No manager fallback host configured")
+    remote_dir = config.manager_fallback_dir() or "$HOME/.local/share/threadwatch/app"
+    remote_py = config.manager_fallback_python()
+    model = config.manager_model()
+    effort = config.manager_effort()
+    payload = json.dumps({"prompt": prompt, "conversation_id": conversation_id or None})
+    script = (
+        "import json, sys; sys.path.insert(0, '.'); import config, manager; "
+        f"assert (config.manager_model(), config.manager_effort()) == ({model!r}, {effort!r}); "
+        "req = json.loads(sys.stdin.read()); "
+        "obj, cid = manager.ask_manager_local(req['prompt'], req.get('conversation_id')); "
+        "print(json.dumps({'obj': obj, 'conversation_id': cid}))"
+    )
+    remote_cmd = f"cd {remote_dir} && {shlex.quote(remote_py)} -IB -c {shlex.quote(script)}"
+    proc = subprocess.run(
+        ["/usr/bin/ssh", "-T", "-oBatchMode=yes", "-oConnectTimeout=6", host, remote_cmd],
+        input=payload,
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=665,
+    )
+    out = json.loads(proc.stdout)
+    if not isinstance(out, dict) or not isinstance(out.get("obj"), dict):
+        raise ValueError("Missing peer manager briefing")
+    cid = str(out.get("conversation_id") or "").strip()
+    print("manager-peer-returned", ledger.now(), host, flush=True)
+    return out["obj"], (f"peer:{cid}" if cid else "")
+
+
+def ask_manager(prompt: str, conversation_id: str | None = None) -> tuple[dict, str]:
+    """Invoke `agy` pinned strictly to configured manager model and effort, with optional peer fallback."""
+    global _retry_local_at
+    fallback_host = config.manager_fallback_host()
+    is_peer_cid = bool(conversation_id and str(conversation_id).startswith("peer:"))
+    peer_cid = str(conversation_id)[5:] if is_peer_cid else None
+
+    if fallback_host and time.monotonic() < _retry_local_at:
+        try:
+            if conversation_id and not is_peer_cid:
+                raise RuntimeError("Local session cannot resume on peer host")
+            return ask_manager_peer(prompt, conversation_id=peer_cid)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            _retry_local_at = 0.0
+            if is_peer_cid:
+                raise RuntimeError("Peer session cannot resume locally")
+            return ask_manager_local(prompt, conversation_id=conversation_id)
+
+    if is_peer_cid:
+        raise RuntimeError("Peer session cannot resume locally")
+
+    try:
+        return ask_manager_local(prompt, conversation_id=conversation_id)
+    except QuotaReachedError:
+        if not fallback_host:
+            raise
+        print("manager-local-quota", ledger.now(), flush=True)
+        _retry_local_at = time.monotonic() + 300
+        if conversation_id:
+            # Force run_once to re-seed fresh on peer host instead of resuming local conv_id.
+            raise RuntimeError("Switching to peer host after local quota")
+        return ask_manager_peer(prompt, conversation_id=None)
 
 
 def day_fingerprint(db, day: str) -> str:

@@ -2208,9 +2208,17 @@ function App() {
           </div>
         )}
         <footer>
-          <a href="https://github.com/CryptoJym/threadwatch" target="_blank" rel="noreferrer">
-            Threadwatch Open Source <ArrowUpRight />
-          </a>
+          {doc.homeLink?.href &&
+          typeof doc.homeLink.href === 'string' &&
+          (doc.homeLink.href.startsWith('/') || doc.homeLink.href.startsWith('https://')) ? (
+            <a href={doc.homeLink.href}>
+              {doc.homeLink.label || 'Board Home'} <ArrowUpRight />
+            </a>
+          ) : (
+            <a href="https://github.com/CryptoJym/threadwatch" target="_blank" rel="noreferrer">
+              Threadwatch Open Source <ArrowUpRight />
+            </a>
+          )}
           <span>
             {zone} · {dateLabel(doc.day, { month: 'long', day: 'numeric', year: 'numeric' })}
           </span>

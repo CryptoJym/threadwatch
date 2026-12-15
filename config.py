@@ -282,6 +282,20 @@ def manager_rollover_cycles() -> int:
         return 24
 
 
+def manager_fallback_host() -> str:
+    return str(_get("THREADWATCH_MANAGER_FALLBACK_HOST", "manager_fallback_host", "")).strip()
+
+
+def manager_fallback_dir() -> str:
+    return str(_get("THREADWATCH_MANAGER_FALLBACK_DIR", "manager_fallback_dir", "")).strip()
+
+
+def manager_fallback_python() -> str:
+    return str(
+        _get("THREADWATCH_MANAGER_FALLBACK_PYTHON", "manager_fallback_python", "python3")
+    ).strip()
+
+
 def credentials_path() -> Path:
     raw = os.environ.get("THREADWATCH_CREDENTIALS")
     if raw:
