@@ -2539,11 +2539,27 @@ header .rightnav {
   opacity: 0.92;
 }
 
-header,
+header {
+  position: relative;
+  z-index: 60;
+}
+
 main,
 footer {
   position: relative;
   z-index: 1;
+}
+
+[data-skin='wired'],
+[data-skin='pitwall'],
+[data-skin='blueprint'],
+[data-skin='moss'],
+[data-skin='kiln'] {
+  color-scheme: dark;
+}
+
+[data-skin='riso'] {
+  color-scheme: light;
 }
 
 /* Elevated Liquid Glass & Hairline Depth on Ghost // Lain ("wired") */
@@ -2696,9 +2712,19 @@ footer {
 }
 
 .ambientPopover {
-  width: 282px;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  width: 286px;
+  z-index: 120;
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+[data-skin='wired'] .ambientPopover {
+  background: rgba(7, 15, 26, 0.96);
+  border-color: rgba(54, 245, 214, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(120, 255, 240, 0.14),
+    0 24px 64px rgba(0, 0, 0, 0.72);
 }
 
 .ambientNowPlaying {
@@ -3171,8 +3197,10 @@ footer {
     display: none;
   }
   .tickerSprintBtn {
-    padding: 5px 8px;
+    padding: 5px 10px;
     font-size: 10.5px;
+    width: fit-content;
+    justify-self: start;
   }
   .trendGoalsGrid,
   .frictionDefGrid {
