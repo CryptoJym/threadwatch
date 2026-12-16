@@ -2388,19 +2388,16 @@ function App() {
             <button
               className="sync"
               aria-label={live ? 'Machine and Neon status' : 'Back to live'}
+              title={live ? `${word(doc.sources?.length || 0, 'device')} connected` : 'Return to live day'}
               onClick={() => (live ? modal({ type: 'system' }) : changeDay(availableDays[0]))}
             >
               {live ? (
                 <>
                   <i className={stale ? 'quiet' : 'online'} />
-                  {stale ? 'Sync delayed' : 'Live'}
-                  <span className="both">
-                    {' '}
-                    · {word(doc.sources?.length || 0, 'device')}
-                  </span>
+                  {stale ? 'Delayed' : 'Live'}
                 </>
               ) : (
-                'Back to live'
+                'Live'
               )}
             </button>
             <button
@@ -2420,46 +2417,34 @@ function App() {
             {error} Reload
           </button>
         )}
-        <div className="intro">
-          <div className="pageTitle">
-            <h1>
-              {chronicle
-                ? 'Work history'
-                : competition
-                  ? 'Builder league'
-                  : focusView
-                    ? 'Focus & efficiency'
-                    : workflowsView
-                      ? 'My workflows'
-                      : tab === 'Overview'
-                        ? windowId === 'workday'
-                          ? live
-                            ? 'Today’s activity'
-                            : 'Daily activity'
-                          : windowComp.window.label + ' pulse'
-                        : needs
-                          ? 'Review queue'
-                          : 'Projects'}
-            </h1>
-            {!chronicle && !competition && live && doc.neon?.queue > 0 && (
-              <button className="queueNote" onClick={() => modal({ type: 'system' })}>
-                <Sparkle weight="fill" />
-                Neon is reviewing {word(doc.neon.queue, 'update')}
-              </button>
-            )}
-          </div>
-          {!chronicle && (
-            <div className="buttons">
-              {!competition && !focusView && !workflowsView && (
-                <Select
-                  options={scopes}
-                  label="Work type or company"
-                  value={f.scope}
-                  onChange={(v) => filter({ scope: v })}
+        {tab === 'Overview' ? (
+          <div className="overviewTopBar">
+            <div className="periodPills" role="tablist" aria-label="Tracking window">
+              {[
+                ['workday', 'Workday'],
+                ['24h', '24h'],
+                ['3d', '3d'],
+                ['7d', '7d'],
+                ['30d', '30d'],
+              ].map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={windowId === id}
+                  className={'periodBtn' + (windowId === id ? ' active' : '')}
+                  onClick={() => setWindowId(id)}
                 >
-                  <SlidersHorizontal size={17} />
-                  <span>{f.scope || 'All work'}</span>
-                </Select>
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <div className="overviewTopRight">
+              {live && doc.neon?.queue > 0 && (
+                <button className="queueNote" onClick={() => modal({ type: 'system' })} title="Neon review queue">
+                  <Sparkle weight="fill" size={13} />
+                  {doc.neon.queue}
+                </button>
               )}
               <div className="datePick">
                 <button
@@ -2470,7 +2455,7 @@ function App() {
                   <CaretLeft />
                 </button>
                 <Select label="Choose day" value={doc.day} onChange={changeDay} options={dayOptions}>
-                  <CalendarBlank size={17} />
+                  <CalendarBlank size={16} />
                   <span>{dateLabel(doc.day, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
                 </Select>
                 <button aria-label="Next day" disabled={ix <= 0} onClick={() => changeDay(availableDays[ix - 1])}>
@@ -2478,10 +2463,65 @@ function App() {
                 </button>
               </div>
             </div>
-          )}
-        </div>
-        {(tab === 'Overview' || workflowsView) && (
-          <PeriodBar windowId={windowId} onChange={setWindowId} comp={windowComp} />
+          </div>
+        ) : (
+          <>
+            <div className="intro">
+              <div className="pageTitle">
+                <h1>
+                  {chronicle
+                    ? 'Work history'
+                    : competition
+                      ? 'Builder league'
+                      : focusView
+                        ? 'Focus & efficiency'
+                        : workflowsView
+                          ? 'My workflows'
+                          : needs
+                            ? 'Review queue'
+                            : 'Projects'}
+                </h1>
+                {!chronicle && !competition && live && doc.neon?.queue > 0 && (
+                  <button className="queueNote" onClick={() => modal({ type: 'system' })}>
+                    <Sparkle weight="fill" />
+                    {doc.neon.queue} queued
+                  </button>
+                )}
+              </div>
+              {!chronicle && (
+                <div className="buttons">
+                  {!competition && !focusView && !workflowsView && (
+                    <Select
+                      options={scopes}
+                      label="Work type or company"
+                      value={f.scope}
+                      onChange={(v) => filter({ scope: v })}
+                    >
+                      <SlidersHorizontal size={17} />
+                      <span>{f.scope || 'All work'}</span>
+                    </Select>
+                  )}
+                  <div className="datePick">
+                    <button
+                      aria-label="Previous day"
+                      disabled={ix >= availableDays.length - 1}
+                      onClick={() => changeDay(availableDays[ix + 1])}
+                    >
+                      <CaretLeft />
+                    </button>
+                    <Select label="Choose day" value={doc.day} onChange={changeDay} options={dayOptions}>
+                      <CalendarBlank size={17} />
+                      <span>{dateLabel(doc.day, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                    </Select>
+                    <button aria-label="Next day" disabled={ix <= 0} onClick={() => changeDay(availableDays[ix - 1])}>
+                      <CaretRight />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+            {workflowsView && <PeriodBar windowId={windowId} onChange={setWindowId} comp={windowComp} />}
+          </>
         )}
         {tab === 'Overview' && (
           <TacticalHud
@@ -2501,7 +2541,6 @@ function App() {
             onStartSprint={() => {
               if (queue[0]) open(queue[0], { fromQueue: true, queueIndex: 0 })
             }}
-            onOpenLeague={() => nav('League')}
             onOpenXp={() => modal({ type: 'xp' })}
             busy={busy}
             showAnalytics={showDeepAnalytics}

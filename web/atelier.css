@@ -2589,35 +2589,50 @@ header .rightnav {
 }
 
 /* ==========================================================================
-   SECTION 9 // WIRED TACTICAL COMMAND HUD
+   CLEAN OVERVIEW TOP STRIP & SECTION 9 OPEN-VISOR TACTICAL HUD
    ========================================================================== */
+.overviewTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 0 12px;
+}
+
+.overviewTopRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .tacticalHud {
   position: relative;
   isolation: isolate;
-  margin-bottom: 20px;
-  padding: 15px 18px 12px;
+  margin-bottom: 22px;
+  padding: 16px 20px 13px;
   border-radius: 12px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
   display: grid;
-  gap: 13px;
+  gap: 14px;
 }
 
 [data-skin='wired'] .tacticalHud {
-  background: linear-gradient(160deg, rgba(5, 14, 25, 0.46) 0%, rgba(4, 10, 19, 0.58) 100%);
-  backdrop-filter: blur(5px) saturate(135%);
-  -webkit-backdrop-filter: blur(5px) saturate(135%);
-  border: 1px solid rgba(54, 245, 214, 0.28);
+  background: linear-gradient(165deg, rgba(5, 13, 24, 0.52) 0%, rgba(4, 10, 19, 0.66) 100%);
+  backdrop-filter: blur(7px) saturate(135%);
+  -webkit-backdrop-filter: blur(7px) saturate(135%);
+  border: 1px solid rgba(54, 245, 214, 0.24);
   box-shadow:
-    inset 0 1px 0 rgba(120, 255, 240, 0.2),
+    inset 0 1px 0 rgba(120, 255, 240, 0.16),
     0 24px 64px rgba(0, 0, 0, 0.48);
 }
 
-/* Optical L-Corner Targeting Brackets */
+/* Precision Optical Corner Targeting Brackets */
 .hudCorner {
   position: absolute;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   pointer-events: none;
   z-index: 3;
 }
@@ -2627,7 +2642,7 @@ header .rightnav {
 .hudCorner.br { bottom: -1px; right: -1px; border-bottom: 2px solid var(--accent); border-right: 2px solid var(--accent); border-bottom-right-radius: 10px; }
 
 [data-skin='wired'] .hudCorner {
-  filter: drop-shadow(0 0 6px rgba(54, 245, 214, 0.65));
+  filter: drop-shadow(0 0 5px rgba(54, 245, 214, 0.55));
 }
 
 .hudTopStrip {
@@ -2636,36 +2651,34 @@ header .rightnav {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(54, 245, 214, 0.15);
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(54, 245, 214, 0.12);
 }
 
 .hudSysId {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 .hudSysId b {
   font-family: var(--font-display);
   color: var(--accent);
   font-size: 12px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
 }
 
-.hudSep {
-  opacity: 0.4;
-}
+.hudSep { opacity: 0.35; }
+.hudClock { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.hudClock {
-  color: var(--ink);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.hudTopRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 @keyframes hudPulse {
@@ -2674,54 +2687,43 @@ header .rightnav {
 }
 
 .hudLiveDot {
-  width: 7px;
-  height: 7px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
   background: var(--mint);
-  box-shadow: 0 0 10px var(--mint);
-  animation: hudPulse 2s ease-in-out infinite;
+  box-shadow: 0 0 9px var(--mint);
+  animation: hudPulse 2.2s ease-in-out infinite;
 }
 
 .hudVisorAudio {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: rgba(5, 13, 24, 0.68);
-  border: 1px solid var(--line-strong);
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: rgba(5, 13, 24, 0.55);
+  border: 1px solid var(--line);
   color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  transition: border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  transition: border-color 150ms ease, color 150ms ease;
 }
 
 .hudVisorAudio:hover,
 .hudVisorAudio.live {
   border-color: var(--accent);
   color: var(--accent);
-  box-shadow: 0 0 16px rgba(54, 245, 214, 0.18);
 }
 
-.hudAudioCanvas {
-  display: block;
-}
+.hudAudioCanvas { display: block; }
 
 .hudSceneSwitch {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 8px;
-  background: rgba(5, 13, 24, 0.68);
-  border: 1px solid var(--line-strong);
-}
-
-.hudSceneIcon {
-  color: var(--muted);
-  margin: 0 4px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(5, 13, 24, 0.55);
+  border: 1px solid var(--line);
 }
 
 .hudSceneBtn {
@@ -2729,24 +2731,21 @@ header .rightnav {
   border-radius: 5px;
   font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
   white-space: nowrap;
 }
 
-.hudSceneBtn:hover {
-  color: var(--ink);
-}
+.hudSceneBtn:hover { color: var(--ink); }
 
 .hudSceneBtn.active {
   background: var(--accent-soft);
   color: var(--accent);
-  border: 1px solid rgba(54, 245, 214, 0.42);
 }
 
-/* Company / Sector Radar Ribbon */
+/* Minimal Sector Pills */
 .hudSectorStrip {
   display: flex;
   align-items: center;
@@ -2759,13 +2758,13 @@ header .rightnav {
   align-items: center;
   gap: 6px;
   padding: 4px 9px;
-  border-radius: 6px;
-  background: rgba(8, 18, 31, 0.64);
-  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: transparent;
+  border: 1px solid rgba(54, 245, 214, 0.14);
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 500;
   transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
 }
 
@@ -2773,7 +2772,7 @@ header .rightnav {
   font-style: normal;
   font-size: 10px;
   color: var(--ink);
-  opacity: 0.72;
+  opacity: 0.62;
 }
 
 .hudSectorPill:hover,
@@ -2784,342 +2783,322 @@ header .rightnav {
 }
 
 .hudSectorPill.hasErr:not(.active) {
-  border-color: rgba(255, 69, 131, 0.42);
+  border-color: rgba(255, 69, 131, 0.4);
 }
 
 .pipWork,
 .pipErr,
 .pipIdle {
-  width: 6px;
-  height: 6px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 50%;
   flex: none;
 }
-.pipWork { background: var(--mint); box-shadow: 0 0 8px var(--mint); animation: hudPulse 1.6s ease-in-out infinite; }
-.pipErr { background: var(--hazard); box-shadow: 0 0 8px var(--hazard); }
-.pipIdle { background: var(--muted); opacity: 0.55; }
+.pipWork { background: var(--mint); box-shadow: 0 0 7px var(--mint); animation: hudPulse 1.8s ease-in-out infinite; }
+.pipErr { background: var(--hazard); box-shadow: 0 0 7px var(--hazard); }
+.pipIdle { background: var(--muted); opacity: 0.5; }
 
-/* 3-Wing Fighter-Jet Cockpit Grid */
+/* Open 3-Column Architectural Visor Grid (Zero Nested Boxes) */
 .hudCoreGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(290px, 336px) minmax(0, 1.05fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(276px, 316px) minmax(0, 1fr);
+  gap: 0;
   align-items: stretch;
 }
 
 .hudWing {
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 13px 14px;
-  border-radius: 10px;
-  background: rgba(5, 14, 25, 0.46);
-  border: 1px solid rgba(54, 245, 214, 0.16);
-}
-
-[data-skin='riso'] .hudWing,
-[data-skin='riso'] .hudSectorPill,
-[data-skin='riso'] .hudSceneSwitch,
-[data-skin='riso'] .hudVisorAudio {
-  background: var(--surface-2);
-  border-color: var(--line);
+  gap: 11px;
+  padding: 4px 20px 4px 0;
 }
 
 .hudCenterWing {
   align-items: center;
   justify-content: space-between;
-  background: radial-gradient(circle at 50% 34%, rgba(54, 245, 214, 0.08), rgba(6, 15, 27, 0.58) 70%);
+  padding: 4px 20px;
+  border-left: 1px solid rgba(54, 245, 214, 0.12);
+  border-right: 1px solid rgba(54, 245, 214, 0.12);
+}
+
+.hudRadarWing {
+  padding: 4px 0 4px 20px;
+  justify-content: space-between;
+  gap: 14px;
 }
 
 .hudWingHead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.hudWingHead h2 {
-  font-family: var(--font-display);
-  font-size: 16px;
-  margin: 1px 0 0;
-  letter-spacing: 0.02em;
+.hudHeadInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
-.hudWingHead h3 {
+.hudHeadInline h2 {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  margin: 0;
+}
+
+.hudCountBadge {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+}
+
+.hudHeadActions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-display);
-  font-size: 13.5px;
-  margin: 2px 0 0;
-}
-
-.hudEyebrow {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.hudAccentIco { color: var(--accent); }
-.hudWarnIco { color: var(--hazard); }
-
-.hudPrimaryBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-/* 1-Click Sweep All Clean Autopilot Banner */
-.hudSweepBanner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: linear-gradient(90deg, rgba(54, 245, 214, 0.14), rgba(83, 247, 184, 0.06));
-  border: 1px solid rgba(54, 245, 214, 0.36);
-}
-
-.hudSweepBanner b {
-  display: block;
-  font-size: 12.5px;
-  color: var(--ink);
-}
-
-.hudSweepBanner small {
-  display: block;
-  font-size: 10.5px;
-  color: var(--muted);
-  line-height: 1.3;
 }
 
 .hudSweepBtn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
-  border-radius: 7px;
-  background: var(--mint);
-  color: var(--mint-ink);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--mint-soft);
+  border: 1px solid rgba(83, 247, 184, 0.5);
+  color: var(--mint);
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-  flex: none;
-  transition: transform 140ms ease, filter 140ms ease;
 }
 
 .hudSweepBtn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1.08);
+  background: var(--mint);
+  color: var(--mint-ink);
 }
 
-/* 3-Lane Priority Tabs */
+.hudPrimaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Minimal Priority Tabs */
 .hudLaneTabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .hudLaneTab {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 5px;
-  padding: 6px 6px;
-  border-radius: 7px;
-  background: rgba(10, 22, 38, 0.65);
-  border: 1px solid var(--line);
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: transparent;
+  border: 1px solid transparent;
   color: var(--muted);
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
 }
 
 .hudLaneTab em {
   font-style: normal;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  opacity: 0.78;
+}
+
+.hudLaneTab:hover { color: var(--ink); }
+.hudLaneTab.crit.active { border-color: rgba(255, 69, 131, 0.45); background: var(--hazard-soft); color: var(--hazard); }
+.hudLaneTab.stall.active { border-color: rgba(184, 140, 255, 0.45); background: var(--cobalt-soft); color: var(--cobalt); }
+.hudLaneTab.clean.active { border-color: rgba(83, 247, 184, 0.45); background: var(--mint-soft); color: var(--mint); }
+
+/* Open Hairline Lists (Zero Box-in-Box Noise) */
+.hudCleanList {
+  display: grid;
+}
+
+.hudRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(54, 245, 214, 0.08);
+  border-radius: 6px;
+  width: 100%;
+  text-align: left;
+  transition: background 120ms ease;
+}
+
+.hudRow:last-child { border-bottom-color: transparent; }
+.hudRow:hover { background: rgba(54, 245, 214, 0.06); }
+
+.hudAgentDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.hudRowMain {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  display: grid;
+  gap: 1px;
+}
+
+.hudRowMain b {
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.hudLaneTab.crit.active {
-  border-color: var(--hazard);
-  background: var(--hazard-soft);
-  color: var(--hazard);
+.hudRowMain small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.hudLaneTab.stall.active {
+.hudRowStat {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.hudRowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.hudIconBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid rgba(54, 245, 214, 0.14);
+  color: var(--muted);
+  flex: none;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.hudIconBtn.neon:hover {
   border-color: var(--cobalt);
   background: var(--cobalt-soft);
   color: var(--cobalt);
 }
 
-.hudLaneTab.clean.active {
+.hudIconBtn.done:hover {
   border-color: var(--mint);
   background: var(--mint-soft);
   color: var(--mint);
 }
 
-.hudTriageList {
-  display: grid;
-  gap: 7px;
-  align-content: start;
-}
-
-.hudTriageRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(10, 22, 38, 0.58);
-  border: 1px solid var(--line);
-  border-left: 2.5px solid var(--line-strong);
-  transition: border-color 140ms ease, background 140ms ease;
-}
-
-.hudTriageRow.lane-critical { border-left-color: var(--hazard); }
-.hudTriageRow.lane-stalled { border-left-color: var(--cobalt); }
-.hudTriageRow.lane-clean { border-left-color: var(--mint); }
-
-.hudTriageRow:hover {
-  border-color: var(--accent);
-  background: rgba(16, 33, 54, 0.72);
-}
-
-.hudTriageMain {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  display: grid;
-  gap: 2px;
-}
-
-.hudTriageMain b {
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hudTriageMeta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.hudAgentTag {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.hudProjTag {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 150px;
-}
-
-.hudTriageBtns {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-}
-
-.hudMiniAction {
+.hudQuietLink {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-family: var(--font-display);
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border: 1px solid var(--line-strong);
-  background: var(--surface-2);
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-.hudMiniAction.neon {
-  border-color: rgba(184, 140, 255, 0.45);
-  background: var(--cobalt-soft);
-  color: var(--cobalt);
-}
-
-.hudMiniAction.neon:hover {
-  background: var(--cobalt);
-  color: #0b0614;
-}
-
-.hudMiniAction.done:hover {
-  border-color: var(--mint);
-  background: var(--mint-soft);
-  color: var(--mint);
-}
-
-.hudMoreLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 2px 4px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--accent);
-  border: 1px dashed rgba(54, 245, 214, 0.3);
 }
 
-.hudMoreLink:hover {
-  background: var(--accent-soft);
-}
+.hudQuietLink:hover { text-decoration: underline; }
 
-.hudEmptyState,
 .hudEmptyInline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 10px;
+  padding: 12px 4px;
   font-size: 12px;
   color: var(--muted);
 }
 
-/* AAA Optical Autonomy Reticle Centerpiece */
+/* Right Column Sub-Sections */
+.hudSubSection {
+  display: grid;
+  gap: 6px;
+}
+
+.hudSubDivider {
+  padding-top: 12px;
+  border-top: 1px solid rgba(54, 245, 214, 0.12);
+}
+
+.hudSinkItem {
+  display: grid;
+  gap: 5px;
+  padding: 7px 4px;
+  border-bottom: 1px solid rgba(54, 245, 214, 0.08);
+}
+
+.hudSinkItem:last-child { border-bottom-color: transparent; }
+
+.hudSinkHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hudSinkNum {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hazard);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+.hudSinkBar {
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.hudSinkBar span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--gold-ink), var(--hazard));
+}
+
+/* AAA Optical Reticle + Open 4-Stat Strip */
 @keyframes hudCompassSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
@@ -3129,59 +3108,30 @@ header .rightnav {
   position: relative;
   display: grid;
   place-items: center;
-  width: 244px;
-  height: 244px;
+  width: 224px;
+  height: 224px;
 }
 
 .hudReticleSvg {
-  width: 244px;
-  height: 244px;
+  width: 224px;
+  height: 224px;
   overflow: visible;
 }
 
-.hudRingOuter {
-  fill: none;
-  stroke: rgba(54, 245, 214, 0.24);
-  stroke-width: 1.2;
-}
-
+.hudRingOuter { fill: none; stroke: rgba(54, 245, 214, 0.22); stroke-width: 1.1; }
 .hudRingDashed {
   fill: none;
-  stroke: rgba(184, 140, 255, 0.28);
+  stroke: rgba(184, 140, 255, 0.25);
   stroke-width: 1;
   stroke-dasharray: 4 7;
   transform-origin: 140px 140px;
   animation: hudCompassSpin 90s linear infinite;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .hudRingDashed { animation: none; }
-}
-
-.hudRingMid {
-  fill: none;
-  stroke: rgba(54, 245, 214, 0.16);
-  stroke-width: 1;
-}
-
-.hudRingCore {
-  fill: rgba(4, 11, 20, 0.8);
-  stroke: rgba(54, 245, 214, 0.28);
-  stroke-width: 1.2;
-}
-
-.hudCrossTick {
-  stroke: var(--accent);
-  stroke-width: 1.6;
-  opacity: 0.72;
-}
-
-.hudReticleNum {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  fill: var(--muted);
-  font-weight: 600;
-}
+@media (prefers-reduced-motion: reduce) { .hudRingDashed { animation: none; } }
+.hudRingMid { fill: none; stroke: rgba(54, 245, 214, 0.14); stroke-width: 1; }
+.hudRingCore { fill: rgba(4, 11, 20, 0.72); stroke: rgba(54, 245, 214, 0.24); stroke-width: 1.1; }
+.hudCrossTick { stroke: var(--accent); stroke-width: 1.5; opacity: 0.68; }
+.hudReticleNum { font-family: var(--font-mono); font-size: 9px; fill: var(--muted); font-weight: 600; }
 
 .hudReticleCenter {
   position: absolute;
@@ -3192,20 +3142,20 @@ header .rightnav {
   justify-content: center;
   pointer-events: none;
   text-align: center;
-  gap: 1px;
+  gap: 2px;
 }
 
 .hudReticleTag {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: var(--accent);
 }
 
 .hudReticleCenter strong {
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 28px;
   line-height: 1;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -3222,357 +3172,147 @@ header .rightnav {
   bottom: -6px;
 }
 
-.hudTelemetryGrid {
+.hudStatStrip {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(54, 245, 214, 0.14);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 12px;
+  border-top: 1px solid rgba(54, 245, 214, 0.12);
 }
 
-.hudStatCell {
+.hudMetric {
   display: grid;
   gap: 2px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  background: rgba(10, 22, 38, 0.5);
-  border: 1px solid rgba(54, 245, 214, 0.1);
+  text-align: center;
+  padding: 2px 4px;
+  border-left: 1px solid rgba(54, 245, 214, 0.1);
 }
 
-.hudStatCell span {
+.hudMetric:first-child { border-left: 0; }
+
+.hudMetric span {
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.06em;
+  font-size: 9px;
+  letter-spacing: 0.07em;
   color: var(--muted);
 }
 
-.hudStatCell strong {
+.hudMetric strong {
   font-family: var(--font-display);
-  font-size: 20px;
-  line-height: 1.05;
+  font-size: 17px;
+  line-height: 1.1;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
-.hudStatCell em {
+.hudMetric em {
   font-style: normal;
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 700;
 }
+.hudMetric em.good { color: var(--mint); }
+.hudMetric em.bad { color: var(--hazard); }
 
-.hudStatCell em.good { color: var(--mint); }
-.hudStatCell em.bad { color: var(--hazard); }
-
-.hudOperatorBar {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(54, 245, 214, 0.14);
-}
-
-.hudOperatorId {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  text-align: left;
-}
-
-.hudMiniPortrait {
-  width: 32px !important;
-  height: 32px !important;
-  flex: none;
-}
-
-.hudOperatorId span {
-  min-width: 0;
-  display: grid;
-}
-
-.hudOperatorId b {
-  font-size: 12px;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hudOperatorId i {
-  font-style: normal;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--cobalt);
-  margin-left: 4px;
-}
-
-.hudOperatorId small {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hudOperatorBtns {
-  display: inline-flex;
-  gap: 5px;
-  flex: none;
-}
-
-.hudOperatorBtns button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 7px;
-  border-radius: 6px;
-  background: var(--surface-2);
-  border: 1px solid var(--line-strong);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.hudOperatorBtns button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* Right Wing: Live Fleet + Interjection Sinkhole Radar */
-.hudRadarWing {
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.hudSubPanel {
-  display: grid;
-  gap: 8px;
-}
-
-.hudSinkholePanel {
-  padding-top: 10px;
-  border-top: 1px solid rgba(54, 245, 214, 0.14);
-}
-
-.hudFleetList,
-.hudSinkholeList {
-  display: grid;
-  gap: 6px;
-}
-
-.hudFleetRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 7px;
-  background: rgba(10, 22, 38, 0.52);
-  border: 1px solid var(--line);
-  text-align: left;
-  width: 100%;
-}
-
-.hudFleetRow.working {
-  border-color: rgba(83, 247, 184, 0.38);
-}
-
-.hudFleetRow:hover {
-  border-color: var(--accent);
-}
-
-.hudFleetInfo {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-}
-
-.hudFleetInfo b {
-  font-size: 12px;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hudFleetInfo small {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hudFleetAsks {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--muted);
-  flex: none;
-}
-
-.hudSinkholeRow {
-  display: grid;
-  gap: 5px;
-  padding: 7px 9px;
-  border-radius: 7px;
-  background: rgba(10, 22, 38, 0.56);
-  border: 1px solid rgba(255, 69, 131, 0.18);
-}
-
-.hudSinkTop {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.hudSinkTitle {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  display: grid;
-}
-
-.hudSinkTitle b {
-  font-size: 12px;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hudSinkTitle small {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hudSinkCount {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--hazard);
-  white-space: nowrap;
-  flex: none;
-}
-
-.hudSinkBar {
-  height: 4px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.hudSinkBar span {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: linear-gradient(90deg, var(--gold-ink), var(--hazard));
-}
-
+/* Minimal Hairline Footer */
 .hudBottomBar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
-  padding-top: 8px;
-  border-top: 1px solid rgba(54, 245, 214, 0.14);
+  padding-top: 10px;
+  border-top: 1px solid rgba(54, 245, 214, 0.12);
 }
 
 .hudBottomMeta {
   font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--muted);
-  letter-spacing: 0.04em;
 }
 
 .hudExpandBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  background: rgba(10, 22, 38, 0.72);
-  border: 1px solid var(--line-strong);
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .hudExpandBtn:hover {
-  border-color: var(--accent);
   color: var(--accent);
+  background: var(--accent-soft);
 }
 
-@media (max-width: 1140px) {
+[data-skin='riso'] .hudSectorPill,
+[data-skin='riso'] .hudSceneSwitch,
+[data-skin='riso'] .hudVisorAudio {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+[data-skin='riso'] .hudRingCore {
+  fill: var(--surface);
+}
+
+@media (max-width: 1120px) {
   .hudCoreGrid {
     grid-template-columns: 1fr 1fr;
+    gap: 18px;
   }
   .hudCenterWing {
     grid-column: 1 / -1;
     order: -1;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 1px solid rgba(54, 245, 214, 0.12);
+    padding: 0 0 14px;
   }
+  .hudWing { padding: 0; }
 }
 
 @media (max-width: 710px) {
-  .tacticalHud {
-    padding: 12px 11px 10px;
-    max-width: 100%;
-    overflow-x: clip;
+  .overviewTopBar {
+    padding: 10px 0 10px;
+    gap: 8px;
   }
-  .hudCoreGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hudVisorAudio {
-    display: none;
-  }
-  .hudSceneSwitch {
+  .overviewTopBar .periodPills {
     width: 100%;
     justify-content: space-between;
   }
-  .hudSceneBtn {
-    flex: 1;
-    text-align: center;
-  }
-  .hudSweepBanner {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .hudSweepBtn {
-    justify-content: center;
-  }
-  .hudTriageRow {
-    flex-wrap: wrap;
-  }
-  .hudTriageBtns {
+  .overviewTopRight {
     width: 100%;
-    justify-content: flex-end;
+    justify-content: space-between;
   }
-  .hudSinkTop {
-    flex-wrap: wrap;
+  .tacticalHud {
+    padding: 12px 12px 10px;
+    max-width: 100%;
+    overflow-x: clip;
   }
-  .hudOperatorBar {
-    flex-wrap: wrap;
+  .hudTopRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .hudVisorAudio { display: none; }
+  .hudSceneSwitch { width: 100%; }
+  .hudSceneBtn { flex: 1; text-align: center; }
+  .hudCoreGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .hudRadarWing {
+    border-top: 1px solid rgba(54, 245, 214, 0.12);
+    padding-top: 12px;
   }
   .hudReticleWrap,
   .hudReticleSvg {
-    width: 214px;
-    height: 214px;
+    width: 204px;
+    height: 204px;
   }
 }
 
