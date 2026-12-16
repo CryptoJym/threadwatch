@@ -21,6 +21,7 @@ import {
 } from './atelier.jsx'
 import { WiredBackdrop } from './wired-bg.jsx'
 import { TacticalHud, HUD_SCENES } from './hud.jsx'
+import { TrajectoryDeck } from './trajectory.jsx'
 import { ambientSynth } from './synth.mjs'
 import { computeWindowComparison, shiftDayIso } from './windows.mjs'
 import {
@@ -99,6 +100,7 @@ const FocusDashboard = lazy(() => import('./manager.jsx').then((m) => ({ default
 const SelfMetricsEditor = lazy(() => import('./manager.jsx').then((m) => ({ default: m.SelfMetricsEditor })))
 const StudioCustomizer = lazy(() => import('./studio-modal.jsx'))
 const CommandPalette = lazy(() => import('./command.jsx'))
+const NeonCommsDrawer = lazy(() => import('./comms-drawer.jsx'))
 
 const SNAPSHOT_CACHE_KEY = 'tw.snapshotCache.v2'
 const PAST_DAY_CACHE_KEY = 'tw.pastDayCache.v1'
@@ -1405,6 +1407,7 @@ function App() {
   const [qualityStamps, setQualityStamps] = useState(loadQualityStamps)
   const [celebrate, setCelebrate] = useState(null)
   const [neonDraft, setNeonDraft] = useState({ prompt: '', context: null })
+  const [commsOpen, setCommsOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [selectedHour, setSelectedHour] = useState(null)
   const [hudScene, setHudSceneState] = useState(() => {
@@ -1431,28 +1434,13 @@ function App() {
     modal(null)
     setCmdOpen(false)
     setNeonDraft({ prompt, context })
+    if (apiMode === 'single' && tab !== 'Focus') {
+      setCommsOpen(true)
+      return
+    }
     history.replaceState(null, '', location.pathname + (HASH_FROM_TAB.Focus || '#focus'))
     changeTab('Focus')
   }
-
-  // Global Cmd+K / Ctrl+K / '/' shortcut for Cybernetic Command Palette
-  useEffect(() => {
-    const onGlobalKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setCmdOpen((v) => !v)
-        return
-      }
-      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !dialog) {
-        const tag = e.target?.tagName
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return
-        e.preventDefault()
-        setCmdOpen(true)
-      }
-    }
-    window.addEventListener('keydown', onGlobalKey)
-    return () => window.removeEventListener('keydown', onGlobalKey)
-  }, [dialog])
 
   const stampThreadQuality = (threadId, rating) => {
     if (!threadId) return
@@ -1586,7 +1574,8 @@ function App() {
 
   useEffect(() => {
     if (!celebrate) return
-    const tm = setTimeout(() => setCelebrate(null), 2400)
+    const ms = celebrate.onAction ? 4400 : 2400
+    const tm = setTimeout(() => setCelebrate(null), ms)
     return () => clearTimeout(tm)
   }, [celebrate])
 
@@ -1982,6 +1971,47 @@ function App() {
   const queue = useMemo(() => (doc ? reviews(affected, doc.seen, false) : []), [affected, doc])
   const display = useMemo(() => (doc ? reviews(visible(affected, f), doc.seen, all) : []), [affected, f, doc, all])
 
+  // Global Cockpit Hotkeys: Cmd+K / '/' Palette · N Neon Comms · S Review Sprint · M Audio · B Backdrop
+  const hotkeysRef = useRef({})
+  hotkeysRef.current = { dialog, cmdOpen, commsOpen, queue, hudScene, apiMode }
+  useEffect(() => {
+    const onGlobalKey = (e) => {
+      const cur = hotkeysRef.current
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCmdOpen((v) => !v)
+        return
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || cur.dialog || cur.cmdOpen) return
+      const tag = e.target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return
+      const key = e.key.toLowerCase()
+      if (e.key === '/') {
+        e.preventDefault()
+        setCmdOpen(true)
+      } else if (key === 'n' && cur.apiMode === 'single') {
+        e.preventDefault()
+        ambientSynth.playSfx('open')
+        setCommsOpen((v) => !v)
+      } else if (key === 's' && cur.queue?.length > 0 && !cur.commsOpen) {
+        e.preventDefault()
+        ambientSynth.playSfx('step')
+        modal({ type: 'thread', t: cur.queue[0], fromQueue: true, queueIndex: 0 })
+      } else if (key === 'm' && !cur.commsOpen) {
+        e.preventDefault()
+        ambientSynth.toggle()
+      } else if (key === 'b' && !cur.commsOpen) {
+        e.preventDefault()
+        ambientSynth.playSfx('step')
+        const idx = HUD_SCENES.findIndex((s) => s.id === cur.hudScene)
+        const next = HUD_SCENES[(idx + 1) % HUD_SCENES.length]
+        if (next) setHudScene(next.id)
+      }
+    }
+    window.addEventListener('keydown', onGlobalKey)
+    return () => window.removeEventListener('keydown', onGlobalKey)
+  }, [])
+
   if (apiMode === 'unauth') {
     const targetRedirect = location.pathname + location.search + location.hash
     return (
@@ -2118,11 +2148,65 @@ function App() {
     }
   }
 
+  async function undoSweep(ids) {
+    if (!Array.isArray(ids) || !ids.length) return false
+    const idSet = new Set(ids)
+    setCelebrate(null)
+    ambientSynth.playSfx('step')
+    // 0ms optimistic restore
+    setDoc((old) => (old ? { ...old, seen: old.seen.filter((k) => !idSet.has(k)) } : old))
+    delete etagMapRef.current[requested || '']
+    try {
+      if (apiMode === 'single') {
+        const r = await fetch('/api/threads/review/batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, seen: false }),
+          redirect: 'error',
+        })
+        if (!r.ok) throw Error()
+      } else {
+        await Promise.all(
+          ids.map((id) =>
+            fetch('/api/v1/board/review', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id, seen: false }),
+              redirect: 'error',
+            }),
+          ),
+        )
+      }
+      refresh()
+      return true
+    } catch {
+      fail('Undo could not be saved. Refreshing state.')
+      refresh()
+      return false
+    }
+  }
+
   async function sweepCleanAutopilot(items) {
     if (busy || !Array.isArray(items) || !items.length) return false
     const ids = [...new Set(items.map((t) => t?.review).filter((id) => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)))]
     if (!ids.length) return false
+    const idSet = new Set(ids)
+    const prevSeen = Array.isArray(doc?.seen) ? doc.seen : []
+    const remainingAfter = queue.filter((q) => !idSet.has(q.review)).length
+
+    // 0ms optimistic sweep + 4.4s one-click Undo toast
     setBusy(true)
+    delete etagMapRef.current[requested || '']
+    setDoc((old) => (old ? { ...old, seen: [...new Set([...old.seen, ...ids])] } : old))
+    ambientSynth.playSfx('clear')
+    setCelebrate({
+      id: Date.now(),
+      title: `Swept ${ids.length} Clean Autopilot`,
+      detail: remainingAfter > 0 ? `${remainingAfter} priority decisions remain` : 'Review queue 100% clear!',
+      actionLabel: 'Undo',
+      onAction: () => undoSweep(ids),
+    })
+
     try {
       if (apiMode === 'single') {
         const r = await fetch('/api/threads/review/batch', {
@@ -2144,22 +2228,12 @@ function App() {
           ),
         )
       }
-      delete etagMapRef.current[requested || '']
-      const idSet = new Set(ids)
-      setDoc((old) => ({
-        ...old,
-        seen: [...new Set([...old.seen, ...ids])],
-      }))
-      ambientSynth.playSfx('clear')
-      const remainingAfter = queue.filter((q) => !idSet.has(q.review)).length
-      setCelebrate({
-        id: Date.now(),
-        title: `Swept ${ids.length} Clean Autopilot Threads`,
-        detail: remainingAfter > 0 ? `${remainingAfter} priority decisions remain` : 'Review queue 100% clear!',
-      })
       refresh()
       return true
     } catch {
+      // Clean rollback if server rejected
+      setDoc((old) => (old ? { ...old, seen: prevSeen } : old))
+      setCelebrate(null)
       fail('Batch sweep could not be saved. Try again.')
       return false
     } finally {
@@ -2524,28 +2598,32 @@ function App() {
           </>
         )}
         {tab === 'Overview' && (
-          <TacticalHud
-            doc={doc}
-            comp={windowComp}
-            queue={queue}
-            scope={f.scope}
-            onSelectScope={(v) => filter({ scope: v })}
-            selectedHour={selectedHour}
-            onSelectHour={setSelectedHour}
-            sceneId={hudScene}
-            onChangeScene={setHudScene}
-            onOpenThread={open}
-            onMarkOne={(t) => mark(t)}
-            onSweepClean={sweepCleanAutopilot}
-            onAskNeon={askNeon}
-            onStartSprint={() => {
-              if (queue[0]) open(queue[0], { fromQueue: true, queueIndex: 0 })
-            }}
-            onOpenXp={() => modal({ type: 'xp' })}
-            busy={busy}
-            showAnalytics={showDeepAnalytics}
-            onToggleAnalytics={() => setShowDeepAnalytics((v) => !v)}
-          />
+          <>
+            <TacticalHud
+              doc={doc}
+              comp={windowComp}
+              queue={queue}
+              scope={f.scope}
+              onSelectScope={(v) => filter({ scope: v })}
+              selectedHour={selectedHour}
+              onSelectHour={setSelectedHour}
+              sceneId={hudScene}
+              onChangeScene={setHudScene}
+              onOpenThread={open}
+              onMarkOne={(t) => mark(t)}
+              onSweepClean={sweepCleanAutopilot}
+              onAskNeon={askNeon}
+              onOpenComms={() => setCommsOpen((v) => !v)}
+              onStartSprint={() => {
+                if (queue[0]) open(queue[0], { fromQueue: true, queueIndex: 0 })
+              }}
+              onOpenXp={() => modal({ type: 'xp' })}
+              busy={busy}
+              showAnalytics={showDeepAnalytics}
+              onToggleAnalytics={() => setShowDeepAnalytics((v) => !v)}
+            />
+            <TrajectoryDeck doc={doc} onAskNeon={askNeon} />
+          </>
         )}
         {tab !== 'Overview' && tab !== 'History' && tab !== 'League' && (
           <Ticker
@@ -2769,6 +2847,22 @@ function App() {
       </main>
       <LevelUp doc={doc} live={live} onLeague={() => nav('League')} />
       <CelebrateBurst event={celebrate} />
+      {commsOpen && (
+        <Suspense fallback={null}>
+          <NeonCommsDrawer
+            open={commsOpen}
+            onClose={() => setCommsOpen(false)}
+            onOpenFullFocus={() => {
+              setCommsOpen(false)
+              nav('Focus')
+            }}
+            draftPrompt={neonDraft.prompt}
+            draftContext={neonDraft.context}
+            onClearDraft={() => setNeonDraft({ prompt: '', context: null })}
+            apiMode={apiMode}
+          />
+        </Suspense>
+      )}
       {cmdOpen && (
         <Suspense fallback={null}>
           <CommandPalette

@@ -19,7 +19,7 @@ export const AMBIENT_TRACKS = [
     id: 'nightstalker',
     name: 'Nightstalker',
     short: 'Cyborg',
-    subtitle: 'Kenji Kawai cyber-choir, O-Daiko taiko & Neo-Tokyo rain',
+    subtitle: 'Phrased Kenji Kawai choir, O-Daiko taiko, Rin bowl & rain',
     bpm: 64,
     mood: 'D Phrygian · Ceremonial',
   },
@@ -30,6 +30,14 @@ export const AMBIENT_TRACKS = [
     subtitle: '3 AM power-line hum, warm Rhodes & Hirajoshi chimes',
     bpm: 58,
     mood: 'A Hirajoshi · Nocturnal',
+  },
+  {
+    id: 'dive',
+    name: 'Net Dive · Abyss',
+    short: 'Dive',
+    subtitle: 'Sub-aquatic glass cathedral chords & deep sonar pings',
+    bpm: 52,
+    mood: 'F# Lydian · Cyberspace',
   },
   {
     id: 'section9',
@@ -659,6 +667,94 @@ class AmbientEngine {
     osc2.stop(at + dur + 0.08)
   }
 
+  /** Authentic Japanese Rin bronze temple singing bowl (true inharmonic partials + gentle beating). */
+  _scheduleRinBowl(ctx, at, freq, { dur = 7.5, gain = 0.052, pan = 0 } = {}) {
+    const partials = [
+      [1.0, 1.0, dur],
+      [1.0035, 0.55, dur * 0.92], // slow metallic shimmer beating
+      [2.756, 0.36, dur * 0.58],
+      [5.404, 0.14, dur * 0.32],
+    ]
+    const panner = this._panNode(ctx, pan)
+    const revTap = ctx.createGain()
+    revTap.gain.value = 0.85
+    panner.connect(this.musicMaster)
+    panner.connect(revTap)
+    revTap.connect(this.reverbSend)
+
+    for (const [ratio, amp, pDur] of partials) {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq * ratio, at)
+      env.gain.setValueAtTime(0.0001, at)
+      env.gain.linearRampToValueAtTime(gain * amp, at + 0.015)
+      env.gain.exponentialRampToValueAtTime(0.0001, at + pDur)
+      osc.connect(env)
+      env.connect(panner)
+      osc.start(at)
+      osc.stop(at + pDur + 0.12)
+    }
+  }
+
+  /** Haunting Bulgarian/Japanese syllabic vocal chant phrase through resonant formant filters. */
+  _scheduleChoirPhrase(ctx, at, freqs, { dur = 3.2, gain = 0.048, pan = 0, vowel = [640, 1220] } = {}) {
+    const f1 = ctx.createBiquadFilter()
+    f1.type = 'bandpass'
+    f1.frequency.setValueAtTime(vowel[0], at)
+    f1.frequency.linearRampToValueAtTime(vowel[0] * 0.86, at + dur)
+    f1.Q.value = 5.2
+
+    const f2 = ctx.createBiquadFilter()
+    f2.type = 'bandpass'
+    f2.frequency.setValueAtTime(vowel[1], at)
+    f2.frequency.linearRampToValueAtTime(vowel[1] * 0.82, at + dur)
+    f2.Q.value = 6.0
+
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.0001, at)
+    env.gain.linearRampToValueAtTime(gain, at + 0.24)
+    env.gain.setValueAtTime(gain * 0.92, at + dur * 0.62)
+    env.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+
+    const panner = this._panNode(ctx, pan)
+    const revTap = ctx.createGain()
+    revTap.gain.value = 0.92
+    f1.connect(env)
+    f2.connect(env)
+    env.connect(panner)
+    panner.connect(this.musicMaster)
+    panner.connect(revTap)
+    revTap.connect(this.reverbSend)
+
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      // Subtle pitch scoop into note like real Eastern/Japanese choral singing
+      osc.frequency.setValueAtTime(freq * 0.988, at)
+      osc.frequency.exponentialRampToValueAtTime(freq, at + 0.14)
+      osc.detune.value = (idx - 0.5) * 8
+
+      const vib = ctx.createOscillator()
+      vib.frequency.value = 5.4 + idx * 0.25
+      const vibG = ctx.createGain()
+      vibG.gain.setValueAtTime(0.5, at)
+      vibG.gain.linearRampToValueAtTime(7.5, at + dur * 0.45)
+      vib.connect(vibG)
+      vibG.connect(osc.detune)
+
+      const og = ctx.createGain()
+      og.gain.value = 0.55
+      osc.connect(og)
+      og.connect(f1)
+      og.connect(f2)
+      osc.start(at)
+      vib.start(at)
+      osc.stop(at + dur + 0.15)
+      vib.stop(at + dur + 0.15)
+    })
+  }
+
   /** Lookahead precision scheduler helper (runs 100ms tick, schedules 0.32s ahead). */
   _startScheduler(ctx, stepSec, onStep) {
     let nextTime = ctx.currentTime + 0.08
@@ -788,13 +884,34 @@ class AmbientEngine {
         sub.frequency.setTargetAtTime(chord[0] * 0.5, at, 1.4)
       }
 
-      // Ceremonial O-Daiko Taiko pulse: beat 0 strong, beat 6 soft heartbeat pickup, beat 15 double-tap
+      // Ceremonial O-Daiko Taiko pulse + Rin temple singing bowl on bar 1
       const barBeat = step % 16
-      if (barBeat === 0) this._scheduleTaiko(ctx, at, 1.0)
-      else if (barBeat === 6) this._scheduleTaiko(ctx, at, 0.52)
+      if (barBeat === 0) {
+        this._scheduleTaiko(ctx, at, 1.0)
+        if (step % 32 === 0) {
+          this._scheduleRinBowl(ctx, at + 0.04, 587.33, { dur: 7.8, gain: 0.042, pan: -0.25 })
+        }
+      } else if (barBeat === 6) this._scheduleTaiko(ctx, at, 0.52)
       else if (barBeat === 8) this._scheduleTaiko(ctx, at, 0.85)
       else if (barBeat === 14) this._scheduleTaiko(ctx, at, 0.44)
       else if (barBeat === 15) this._scheduleTaiko(ctx, at + beatSec * 0.5, 0.36)
+
+      // Haunting phrased 2-part Bulgarian/Japanese vocal chant melody (Making of Cyborg spirit)
+      const chantPhrases = [
+        [293.66, 440.0], // D4 + A4
+        [311.13, 440.0], // Eb4 + A4 (Phrygian tension)
+        [392.0, 523.25], // G4 + C5
+        [293.66, 392.0], // D4 + G4
+      ]
+      if (barBeat === 1 || barBeat === 9) {
+        const phrase = chantPhrases[(Math.floor(step / 8) + (barBeat === 9 ? 1 : 0)) % chantPhrases.length]
+        this._scheduleChoirPhrase(ctx, at, phrase, {
+          dur: beatSec * 3.4,
+          gain: 0.056,
+          pan: barBeat === 1 ? -0.22 : 0.24,
+          vowel: barBeat === 1 ? [660, 1240] : [420, 920],
+        })
+      }
 
       // Sparse shimmering In-sen koto / temple bell notes
       if (barBeat === 2 || barBeat === 5 || barBeat === 10 || barBeat === 13) {
@@ -1016,6 +1133,75 @@ class AmbientEngine {
     })
   }
 
+  /** Track 5: Net Dive · Abyss — Sub-aquatic cyberspace cathedral chords & sonar harmonics. */
+  _startNetDive(ctx) {
+    this._attachStereoRain(ctx, 0.22, 1250)
+
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 460
+    lp.Q.value = 2.4
+
+    const tide = ctx.createOscillator()
+    tide.frequency.value = 0.038
+    const tideG = ctx.createGain()
+    tideG.gain.value = 210
+    tide.connect(tideG)
+    tideG.connect(lp.frequency)
+    tide.start()
+
+    const padGain = ctx.createGain()
+    padGain.gain.value = 0.115
+    const padRev = ctx.createGain()
+    padRev.gain.value = 0.88
+    lp.connect(padGain)
+    padGain.connect(this.musicMaster)
+    padGain.connect(padRev)
+    padRev.connect(this.reverbSend)
+    this.nodes.push(lp, tide, tideG, padGain, padRev)
+
+    // F# minor / Lydian oceanic monolith chords
+    const chords = [
+      [92.5, 138.59, 185.0, 277.18], // F#m open fifths
+      [82.41, 123.47, 185.0, 246.94], // E6/9
+      [73.42, 110.0, 164.81, 220.0], // Dmaj9
+      [69.3, 138.59, 185.0, 220.0], // C#m11
+    ]
+    const oscs = chords[0].map((f, i) => {
+      const o = ctx.createOscillator()
+      o.type = i === 0 ? 'sine' : 'triangle'
+      o.frequency.value = f
+      o.detune.value = (i - 1.5) * 6
+      const pan = this._panNode(ctx, (i - 1.5) * 0.42)
+      o.connect(pan)
+      pan.connect(lp)
+      o.start()
+      this.nodes.push(o, pan)
+      return o
+    })
+
+    const sonar = [369.99, 440.0, 554.37, 659.25, 739.99, 880.0]
+    const beatSec = 60 / 52
+
+    this._startScheduler(ctx, beatSec, (step, at) => {
+      if (step % 8 === 0) {
+        const ci = Math.floor(step / 8) % chords.length
+        chords[ci].forEach((f, i) => oscs[i].frequency.setTargetAtTime(f, at, 2.0))
+        this._scheduleRinBowl(ctx, at, chords[ci][2] * 2, { dur: 8.5, gain: 0.036, pan: (ci % 2 ? 1 : -1) * 0.35 })
+      }
+      if (step % 4 === 2) {
+        const note = sonar[(step * 2 + 1) % sonar.length]
+        this._scheduleBellKoto(ctx, at, note, {
+          dur: 6.2,
+          gain: 0.03,
+          pan: Math.sin(step) * 0.65,
+          bright: 1.5,
+          delayAmt: 0.72,
+        })
+      }
+    })
+  }
+
   /** Play crisp, ultra-refined cybernetic UI micro-SFX (respects sfx toggle). */
   playSfx(kind = 'tab') {
     if (!this.sfx) return
@@ -1085,6 +1271,7 @@ class AmbientEngine {
     saveAudioPrefs(this.getState())
 
     if (this.track === 'wired') this._startWired(ctx)
+    else if (this.track === 'dive') this._startNetDive(ctx)
     else if (this.track === 'section9') this._startSection9(ctx)
     else if (this.track === 'rain') this._startRainSanctuary(ctx)
     else this._startNightstalker(ctx)

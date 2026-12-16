@@ -1039,7 +1039,7 @@ export function RadialGauge({ value = 0, label, sub, tone = 'good', size = 112 }
   )
 }
 
-/** Tactile CSS-only celebration spark burst + toast on thread review. */
+/** Tactile CSS-only celebration spark burst + toast on thread review (with optional Undo action). */
 export function CelebrateBurst({ event }) {
   if (!event) return null
   const sparks = Array.from({ length: 12 }, (_, i) => i)
@@ -1056,6 +1056,12 @@ export function CelebrateBurst({ event }) {
           <b>{event.title}</b>
           <small>{event.detail}</small>
         </span>
+        {event.actionLabel && typeof event.onAction === 'function' && (
+          <button type="button" className="celebrateUndoBtn" onClick={event.onAction}>
+            <ArrowCounterClockwise size={13} weight="bold" />
+            {event.actionLabel}
+          </button>
+        )}
       </div>
     </div>
   )

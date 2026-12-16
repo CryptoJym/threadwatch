@@ -133,6 +133,38 @@ class Ledger(unittest.TestCase):
         self.assertEqual(self.row()["status"], "stopped")
         self.assertEqual(self.row()["replies"], 0)
 
+    def test_same_day_reclassification_never_drops_proven_done_tasks(self):
+        self.send("ask", "progress", "reply")
+        first_job = self.job()
+        first_plan = dict(
+            title="Ship dashboard",
+            company="Acme",
+            project="Board",
+            personal=False,
+            status="done",
+            summary="Shipped two verified tasks.",
+            tasks=[
+                dict(name="Build API", proof=2, done=self.clock + 1, steps=[]),
+                dict(name="Deploy live", proof=3, done=self.clock + 2, steps=[]),
+            ],
+        )
+        ledger.save(self.db, first_job, first_plan)
+        self.db.commit()
+        self.assertEqual(sum(1 for t in self.row()["tasks"] if t["done"]), 2)
+
+        # Follow-up ask arrives and Neon consolidates / reopens into 1 unfinished task -> proven done tasks stay monotonic!
+        self.send("ask", shift=20)
+        second_job = self.job()
+        shrunk_plan = dict(
+            first_plan,
+            status="working",
+            tasks=[dict(name="Build API", proof=0, done=0, steps=[dict(name="Follow-up polish", proof=0, done=0)])],
+        )
+        ledger.save(self.db, second_job, shrunk_plan)
+        self.db.commit()
+        done_tasks = [t for t in self.row()["tasks"] if t["done"]]
+        self.assertEqual(len(done_tasks), 2)
+
 
 class Sources(unittest.TestCase):
     def msg(self, kind, body):

@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { AMBIENT_TRACKS, clampVolume, clampRain, normalizeAudioPrefs, ambientSynth } from '../web/synth.mjs'
 
-test('AMBIENT_TRACKS includes all 4 curated Ghost/Lain soundstages', () => {
+test('AMBIENT_TRACKS includes all 5 curated Ghost/Lain soundstages', () => {
   const ids = AMBIENT_TRACKS.map((t) => t.id)
-  assert.deepEqual(ids, ['nightstalker', 'wired', 'section9', 'rain'])
+  assert.deepEqual(ids, ['nightstalker', 'wired', 'dive', 'section9', 'rain'])
   for (const t of AMBIENT_TRACKS) {
     assert.ok(t.name && t.subtitle && t.mood)
   }

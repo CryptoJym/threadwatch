@@ -191,8 +191,61 @@ def ready(db, limit=5, history=False):
     ).fetchall()
 
 
+def _norm_task_name(name):
+    return " ".join(str(name or "").strip().lower().split())
+
+
+def merge_monotonic_plan(prev_plan, next_plan):
+    """Preserve same-day proven-done tasks so Workday counts never regress on follow-ups or consolidation."""
+    if not isinstance(next_plan, dict) or next_plan.get("automated") is True:
+        return next_plan
+    if not isinstance(prev_plan, dict) or prev_plan.get("automated") is True:
+        return next_plan
+    prev_tasks = prev_plan.get("tasks") or []
+    next_tasks = next_plan.get("tasks") or []
+    prev_done = [t for t in prev_tasks if isinstance(t, dict) and t.get("done")]
+    if not prev_done:
+        return next_plan
+
+    prev_done_by_name = {_norm_task_name(t.get("name")): t for t in prev_done}
+    merged = []
+    seen_names = set()
+    for nt in next_tasks:
+        if not isinstance(nt, dict):
+            continue
+        item = dict(nt)
+        key_name = _norm_task_name(item.get("name"))
+        seen_names.add(key_name)
+        if not item.get("done") and key_name in prev_done_by_name:
+            old = prev_done_by_name[key_name]
+            item["done"] = old.get("done", 0)
+            item["proof"] = old.get("proof", 0)
+        merged.append(item)
+
+    done_now = sum(1 for t in merged if t.get("done"))
+    if done_now < len(prev_done):
+        for old in prev_done:
+            if done_now >= len(prev_done) or len(merged) >= 12:
+                break
+            k = _norm_task_name(old.get("name"))
+            if k not in seen_names:
+                merged.append(old)
+                seen_names.add(k)
+                done_now += 1
+
+    return dict(next_plan, tasks=merged)
+
+
 def save(db, job, plan):
     finished = now()
+    existing = db.execute(
+        "select plan from plans where uid=? and day=?", (job["uid"], job["day"])
+    ).fetchone()
+    if existing and existing[0]:
+        try:
+            plan = merge_monotonic_plan(json.loads(existing[0]), plan)
+        except (ValueError, TypeError):
+            pass
     db.execute(
         """insert into plans values(?,?,?,?,?) on conflict(uid,day) do update set
         through=excluded.through,at=excluded.at,plan=excluded.plan where excluded.through>=through""",
