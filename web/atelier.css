@@ -2550,25 +2550,25 @@ header .rightnav {
   position: absolute;
   inset: -2%;
   background-size: cover;
-  background-position: center 62%;
+  background-position: center 65%;
   background-repeat: no-repeat;
-  opacity: 0.68;
-  filter: saturate(1.12) contrast(1.06);
+  opacity: 0.86;
+  filter: saturate(1.22) contrast(1.08) brightness(1.04);
   animation: hudSceneBreath 44s ease-in-out infinite;
   transition: background-image 360ms ease, opacity 360ms ease;
 }
 
 .wiredSceneArt.scene-wired {
   background-position: center bottom;
-  opacity: 0.78;
+  opacity: 0.92;
 }
 
 .wiredSceneVignette {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 74% 62% at 50% 42%, rgba(4, 10, 18, 0.24) 0%, rgba(3, 7, 14, 0.72) 100%),
-    linear-gradient(180deg, rgba(3, 8, 15, 0.62) 0%, rgba(4, 10, 18, 0.22) 38%, rgba(3, 7, 14, 0.64) 100%);
+    radial-gradient(ellipse 78% 66% at 50% 44%, rgba(4, 10, 18, 0.14) 0%, rgba(3, 7, 14, 0.56) 100%),
+    linear-gradient(180deg, rgba(3, 8, 15, 0.5) 0%, rgba(4, 10, 18, 0.14) 40%, rgba(3, 7, 14, 0.48) 100%);
 }
 
 .wiredBackdrop {
@@ -2604,13 +2604,13 @@ header .rightnav {
 }
 
 [data-skin='wired'] .tacticalHud {
-  background: linear-gradient(160deg, rgba(5, 14, 25, 0.66) 0%, rgba(4, 10, 19, 0.78) 100%);
-  backdrop-filter: blur(10px) saturate(135%);
-  -webkit-backdrop-filter: blur(10px) saturate(135%);
-  border: 1px solid rgba(54, 245, 214, 0.24);
+  background: linear-gradient(160deg, rgba(5, 14, 25, 0.46) 0%, rgba(4, 10, 19, 0.58) 100%);
+  backdrop-filter: blur(5px) saturate(135%);
+  -webkit-backdrop-filter: blur(5px) saturate(135%);
+  border: 1px solid rgba(54, 245, 214, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(120, 255, 240, 0.16),
-    0 24px 64px rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(120, 255, 240, 0.2),
+    0 24px 64px rgba(0, 0, 0, 0.48);
 }
 
 /* Optical L-Corner Targeting Brackets */
@@ -2809,13 +2809,15 @@ header .rightnav {
 
 .hudWing {
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 13px 14px;
   border-radius: 10px;
-  background: rgba(6, 15, 27, 0.54);
-  border: 1px solid rgba(54, 245, 214, 0.14);
+  background: rgba(5, 14, 25, 0.46);
+  border: 1px solid rgba(54, 245, 214, 0.16);
 }
 
 [data-skin='riso'] .hudWing,
@@ -3530,9 +3532,11 @@ header .rightnav {
 @media (max-width: 710px) {
   .tacticalHud {
     padding: 12px 11px 10px;
+    max-width: 100%;
+    overflow-x: clip;
   }
   .hudCoreGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .hudVisorAudio {
     display: none;
@@ -3551,6 +3555,19 @@ header .rightnav {
   }
   .hudSweepBtn {
     justify-content: center;
+  }
+  .hudTriageRow {
+    flex-wrap: wrap;
+  }
+  .hudTriageBtns {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .hudSinkTop {
+    flex-wrap: wrap;
+  }
+  .hudOperatorBar {
+    flex-wrap: wrap;
   }
   .hudReticleWrap,
   .hudReticleSvg {

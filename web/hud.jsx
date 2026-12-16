@@ -121,6 +121,7 @@ const HudOpticReticle = memo(function HudOpticReticle({
   }
   const fmtHr = (h) => (h === 0 ? '12 AM' : h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h - 12} PM`)
   const handAngle = ((selectedHour !== null ? selectedHour : activeHour) / 24) * 360
+  const [hsx, hsy] = polar(handAngle, 51)
   const [hx, hy] = polar(handAngle, 108)
 
   // Volumetric inner telemetry arcs (Autonomy left semi-arc, Friction right semi-arc)
@@ -243,8 +244,8 @@ const HudOpticReticle = memo(function HudOpticReticle({
           )
         })}
 
-        {/* Optical sweep needle */}
-        <line x1={cx} y1={cy} x2={hx} y2={hy} className="dialNeedle" strokeWidth="1.5" />
+        {/* Optical sweep needle (starts cleanly outside inner readout ring) */}
+        <line x1={hsx} y1={hsy} x2={hx} y2={hy} className="dialNeedle" strokeWidth="1.7" />
         <circle cx={hx} cy={hy} r="3.8" className="dialNeedleTip" />
       </svg>
 
@@ -423,7 +424,7 @@ export function TacticalHud({
   const fricGoal = comp.trendGoals?.goals?.find((g) => g.id === 'friction')
   const autonomyVal = autoGoal?.current ?? 0
   const frictionPct = fricGoal?.current ?? 0
-  const workingCount = (doc?.threads || []).filter((t) => t.status === 'working').length
+  const workingCount = (doc?.threads || []).filter((t) => t.status === 'working' || t.status === 'active').length
   const onlineSources = (doc?.sources || []).filter((s) => Date.now() / 1000 - (s.at || 0) < 110).length
   const maxSinkholeAsks = Math.max(10, sinkholes[0]?.asks || 10)
 
@@ -443,7 +444,7 @@ export function TacticalHud({
           <span className="hudSep">·</span>
           <span>{onlineSources}/{doc?.sources?.length || 0} NODES</span>
           <span className="hudSep">·</span>
-          <span>{workingCount} EXECUTING</span>
+          <span>{workingCount} LIVE AGENTS</span>
           {clock && (
             <>
               <span className="hudSep">·</span>
