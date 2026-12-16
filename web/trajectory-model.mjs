@@ -59,11 +59,13 @@ export function buildTrajectorySeries(doc, { metric = 'autonomy', span = 14 } = 
   }
 
   const allSorted = [...dayMap.values()].sort((a, b) => a.day.localeCompare(b.day))
-  // For autonomy/tasks/xp, focus on days where Threadwatch tracked tasks/asks so 2009 commit-only rows don't flatten the chart
-  const relevant =
-    metric === 'ship'
-      ? allSorted
-      : allSorted.filter((d) => d.asks > 0 || d.tasks > 0 || d.xp > 0)
+  // Focus each metric on days with real telemetry for that metric (avoid flat zero-tails before task-tracking started)
+  const relevant = allSorted.filter((d) => {
+    if (metric === 'autonomy' || metric === 'tasks') return d.tasks > 0 || d.steps > 0
+    if (metric === 'xp') return d.xp > 0
+    if (metric === 'asks') return d.asks > 0
+    return d.commits > 0 || d.merged > 0
+  })
 
   const slice = relevant.slice(-Math.max(4, Number(span) || 14))
   const meta = TRAJECTORY_METRICS.find((m) => m.id === metric) || TRAJECTORY_METRICS[0]

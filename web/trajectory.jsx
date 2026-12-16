@@ -240,7 +240,7 @@ export const TrajectoryDeck = memo(function TrajectoryDeck({ doc, onAskNeon }) {
         </div>
         <div className="trajDates">
           <span>{fmtShortDay(points[0].day)}</span>
-          <span>{fmtShortDay(points[Math.floor(points.length / 2)].day)}</span>
+          <span>{points.length}d tracked</span>
           <span>{fmtShortDay(points[points.length - 1].day)}</span>
         </div>
       </div>

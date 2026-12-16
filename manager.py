@@ -1323,22 +1323,28 @@ def answer_direct_message(db, msg: dict) -> dict:
         f"{user_text} {ctx.get('title', '') if isinstance(ctx, dict) else ''} automation friction goals",
         limit=6,
     )
-    compact_threads = [
-        {
-            "id": t["uid"],
-            "agent": t["agent"],
-            "project": f"{t['company']} · {t['project']}",
-            "title": t["title"],
-            "status": t["status"],
-            "error": bool(t.get("error")),
-            "asks": t["asks"],
-            "tasks_done": t["tasks_done"],
-            "tasks_total": t["tasks_total"],
-            "steps_done": t["steps_done"],
-            "autonomy": round((t["tasks_done"] + 0.35 * t["steps_done"]) / max(1, t["asks"]), 2),
-        }
-        for t in signals["threads"][:35]
-    ]
+    compact_threads = []
+    for t in (signals.get("threads") or [])[:35]:
+        t_tasks = t.get("tasks") or []
+        t_done = sum(1 for task in t_tasks if task.get("done"))
+        t_total = len(t_tasks)
+        s_done = sum(int(task.get("steps_done") or 0) for task in t_tasks)
+        asks_cnt = int(t.get("asks_count") if t.get("asks_count") is not None else t.get("asks") or 0)
+        compact_threads.append(
+            {
+                "id": t.get("uid") or t.get("id") or "",
+                "agent": t.get("agent") or "",
+                "project": f"{t.get('company', '')} · {t.get('project', '')}",
+                "title": t.get("title") or "",
+                "status": t.get("status") or "",
+                "error": bool(t.get("error")),
+                "asks": asks_cnt,
+                "tasks_done": t_done,
+                "tasks_total": t_total,
+                "steps_done": s_done,
+                "autonomy": round((t_done + 0.35 * s_done) / max(1, asks_cnt), 2),
+            }
+        )
     prompt = (
         "Threadwatch Standing Manager (Gemini 4 Neon Extra High) direct interactive dialogue with the builder. "
         "This is a read-only analytical consultation. Never call tools or run commands. "

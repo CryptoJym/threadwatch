@@ -103,40 +103,44 @@ const HudFleetConstellation = memo(function HudFleetConstellation({
   const hostPos = hosts.map((h, i) => ({
     ...h,
     online: Date.now() / 1000 - (h.at || 0) < 120,
-    x: hosts.length === 1 ? 140 : 74 + (i * 132) / Math.max(1, hosts.length - 1),
-    y: 38,
+    x: hosts.length === 1 ? 150 : 88 + (i * 124) / Math.max(1, hosts.length - 1),
+    y: 34,
   }))
+  // Clean 2-tier staggered constellation layout (zero label collisions on any company name)
+  const row1Count = topSectors.length <= 3 ? topSectors.length : 3
+  const row2Count = Math.max(0, topSectors.length - row1Count)
   const secPos = topSectors.map((sec, i) => {
-    const angle = (Math.PI * 0.14) + (i * Math.PI * 0.72) / Math.max(1, topSectors.length - 1)
-    return {
-      ...sec,
-      x: 140 - Math.cos(angle) * 102,
-      y: 120 + Math.sin(angle) * 88,
+    if (i < row1Count) {
+      const xs = row1Count === 1 ? [150] : row1Count === 2 ? [90, 210] : [48, 150, 252]
+      return { ...sec, x: xs[i], y: row2Count > 0 ? 110 : 144 }
     }
+    const j = i - row1Count
+    const xs = row2Count === 1 ? [150] : row2Count === 2 ? [96, 204] : [58, 150, 242]
+    return { ...sec, x: xs[j], y: 178 }
   })
 
   return (
     <div className="hudFleetMapWrap">
-      <svg viewBox="0 0 280 232" className="hudFleetMapSvg" role="img" aria-label="Live fleet topology map">
+      <svg viewBox="0 0 300 222" className="hudFleetMapSvg" role="img" aria-label="Live fleet topology map">
         {/* Subtle depth arcs */}
-        <circle cx="140" cy="116" r="96" fill="none" stroke="rgba(54,245,214,0.1)" strokeDasharray="3 6" />
-        <circle cx="140" cy="116" r="54" fill="none" stroke="rgba(184,140,255,0.1)" />
+        <circle cx="150" cy="112" r="96" fill="none" stroke="rgba(54,245,214,0.09)" strokeDasharray="3 6" />
+        <circle cx="150" cy="112" r="54" fill="none" stroke="rgba(184,140,255,0.09)" />
 
         {/* Energy filaments connecting machine hosts to active sectors */}
         {hostPos.map((h, hi) =>
           secPos.map((s, si) => {
             const isSelected = scope === s.name
-            const stroke = s.errors > 0 ? 'var(--hazard)' : s.working > 0 ? 'var(--accent)' : 'rgba(132,167,188,0.3)'
-            const opacity = isSelected ? 0.92 : s.errors > 0 || s.working > 0 ? 0.45 : 0.16
+            const stroke = s.errors > 0 ? 'var(--hazard)' : s.working > 0 ? 'var(--accent)' : 'rgba(132,167,188,0.28)'
+            const opacity = isSelected ? 0.92 : s.errors > 0 || s.working > 0 ? 0.42 : 0.15
             const mx = (h.x + s.x) / 2
-            const my = (h.y + s.y) / 2 - 12
+            const my = (h.y + s.y) / 2 - 14
             return (
               <path
                 key={`${hi}-${si}`}
                 d={`M${h.x} ${h.y} Q${mx} ${my} ${s.x} ${s.y}`}
                 fill="none"
                 stroke={stroke}
-                strokeWidth={isSelected ? '2' : s.working > 0 ? '1.3' : '0.9'}
+                strokeWidth={isSelected ? '2' : s.working > 0 ? '1.25' : '0.85'}
                 opacity={opacity}
               />
             )
@@ -146,9 +150,9 @@ const HudFleetConstellation = memo(function HudFleetConstellation({
         {/* Host Core Nodes */}
         {hostPos.map((h) => (
           <g key={h.host}>
-            <circle cx={h.x} cy={h.y} r="13" fill="rgba(5,14,25,0.9)" stroke={h.online ? 'var(--accent)' : 'var(--line-strong)'} strokeWidth="1.5" />
+            <circle cx={h.x} cy={h.y} r="12" fill="rgba(5,14,25,0.92)" stroke={h.online ? 'var(--accent)' : 'var(--line-strong)'} strokeWidth="1.5" />
             <circle cx={h.x} cy={h.y} r="3.5" fill={h.online ? 'var(--mint)' : 'var(--muted)'} />
-            <text x={h.x} y={h.y - 18} textAnchor="middle" className="fleetNodeLbl host">
+            <text x={h.x} y={h.y - 17} textAnchor="middle" className="fleetNodeLbl host">
               {h.host}
             </text>
           </g>
@@ -157,7 +161,7 @@ const HudFleetConstellation = memo(function HudFleetConstellation({
         {/* Clickable Company Sector Nodes */}
         {secPos.map((s) => {
           const isSelected = scope === s.name
-          const r = Math.min(18, 9 + Math.sqrt(s.total) * 1.9)
+          const r = Math.min(15.5, 9 + Math.sqrt(s.total) * 1.45)
           const stroke = s.errors > 0 ? 'var(--hazard)' : s.working > 0 ? 'var(--mint)' : 'var(--cobalt)'
           return (
             <g
@@ -168,12 +172,12 @@ const HudFleetConstellation = memo(function HudFleetConstellation({
                 onSelectScope?.(isSelected ? '' : s.name)
               }}
             >
-              {s.working > 0 && <circle cx={s.x} cy={s.y} r={r + 5} fill="none" stroke="var(--mint)" strokeWidth="1" opacity="0.35" />}
+              {s.working > 0 && <circle cx={s.x} cy={s.y} r={r + 4.5} fill="none" stroke="var(--mint)" strokeWidth="1" opacity="0.34" />}
               <circle
                 cx={s.x}
                 cy={s.y}
                 r={r}
-                fill={isSelected ? 'var(--accent-soft)' : 'rgba(6,16,28,0.88)'}
+                fill={isSelected ? 'var(--accent-soft)' : 'rgba(6,16,28,0.9)'}
                 stroke={isSelected ? 'var(--accent)' : stroke}
                 strokeWidth={isSelected ? '2.2' : '1.4'}
               />
@@ -181,7 +185,7 @@ const HudFleetConstellation = memo(function HudFleetConstellation({
                 {s.total}
               </text>
               <text x={s.x} y={s.y + r + 12} textAnchor="middle" className="fleetNodeLbl">
-                {s.name.length > 13 ? s.name.slice(0, 12) + '…' : s.name}
+                {s.name.length > 11 ? s.name.slice(0, 10) + '…' : s.name}
               </text>
             </g>
           )

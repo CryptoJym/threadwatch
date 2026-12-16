@@ -1009,6 +1009,34 @@ class ManagerEngineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             manager.validate_briefing(self.db, self.today, raw, {"core_shipping"})
 
+    def test_answer_direct_message_builds_compact_threads_without_keyerror(self):
+        self.add_thread(
+            "u_chat_1",
+            roles=("ask", "progress", "reply"),
+            status="done",
+            tasks=[{"name": "Ship telemetry", "proof": 2, "steps": [{"name": "Verify live", "proof": 2}]}],
+            title="Ship live telemetry",
+        )
+        captured = {}
+
+        def fake_ask(prompt, conversation_id=None):
+            captured["prompt"] = prompt
+            return ({"reply": "Build a smoke hook to cut asks below 3.", "memory_to_retain": "Prefer hooks over manual checks."}, "conv-chat-1")
+
+        with patch.object(manager, "hindsight_recall", return_value=["Past insight: automate checks"]), \
+             patch.object(manager, "hindsight_retain", return_value=True), \
+             patch.object(manager, "ask_manager", side_effect=fake_ask):
+            out = manager.answer_direct_message(
+                self.db,
+                {"id": "msg-1", "body": "How do I cut interjections on Ship live telemetry?"},
+            )
+
+        self.assertEqual(out["status"], "done")
+        self.assertIn("smoke hook", out["body"])
+        self.assertIn('"tasks_done":1', captured["prompt"])
+        self.assertIn('"asks":1', captured["prompt"])
+        self.assertIn('"autonomy":1.35', captured["prompt"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3302,11 +3302,29 @@ header .rightnav {
   }
   .hudTopRight {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
+    gap: 6px;
   }
   .hudVisorAudio { display: none; }
-  .hudSceneSwitch { width: 100%; }
-  .hudSceneBtn { flex: 1; text-align: center; }
+  .hudSceneSwitch {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .hudSceneBtn {
+    flex: 1;
+    text-align: center;
+    padding: 4px 5px;
+    font-size: 9.5px;
+  }
+  .hudWingHead {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hudFleetMapWrap {
+    width: 100%;
+    max-width: 280px;
+  }
   .hudCoreGrid {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
@@ -4132,8 +4150,8 @@ footer {
 
 /* Interactive Fleet Constellation Topology Map */
 .hudFleetMapWrap {
-  width: 248px;
-  height: 214px;
+  width: 266px;
+  height: 204px;
   display: grid;
   place-items: center;
 }
