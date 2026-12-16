@@ -14,6 +14,7 @@ import {
 } from '@phosphor-icons/react'
 import { AMBIENT_TRACKS, ambientSynth } from './synth.mjs'
 import { STUDIO_THEMES } from './atelier.jsx'
+import { HUD_SCENES } from './hud.jsx'
 import { PERIOD_OPTIONS } from './windows.mjs'
 import { analyzeThreadFriction } from './quality.mjs'
 
@@ -35,11 +36,13 @@ export default function CommandPalette({
   queue = [],
   windowId,
   skin,
+  sceneId,
   onNav,
   onOpenThread,
   onStartReviewSprint,
   onSetWindow,
   onSetSkin,
+  onSetScene,
   onOpenStudio,
   onAskNeon,
 }) {
@@ -179,6 +182,21 @@ export default function CommandPalette({
       })
     }
 
+    for (const sc of HUD_SCENES) {
+      push({
+        id: 'scene-' + sc.id,
+        group: 'HUD Backdrop Artwork',
+        label: `HUD Scene: ${sc.label}`,
+        sub: sceneId === sc.id ? `Active backdrop · ${sc.hint}` : sc.hint,
+        Icon: PaintBrushBroad,
+        keywords: 'background image wallpaper artwork neotokyo lain wired stealth',
+        run: () => {
+          onSetScene?.(sc.id)
+          onClose()
+        },
+      })
+    }
+
     for (const th of STUDIO_THEMES) {
       push({
         id: 'theme-' + th.id,
@@ -232,7 +250,7 @@ export default function CommandPalette({
     }
 
     return list.slice(0, 26)
-  }, [query, threads, queue, frictionThreads, windowId, skin, onClose, onNav, onOpenThread, onStartReviewSprint, onSetWindow, onSetSkin, onOpenStudio, onAskNeon])
+  }, [query, threads, queue, frictionThreads, windowId, skin, sceneId, onClose, onNav, onOpenThread, onStartReviewSprint, onSetWindow, onSetSkin, onSetScene, onOpenStudio, onAskNeon])
 
   useEffect(() => {
     setActiveIdx(0)

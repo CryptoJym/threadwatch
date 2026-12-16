@@ -20,6 +20,7 @@ import {
   TrendGoalsBar,
 } from './atelier.jsx'
 import { WiredBackdrop } from './wired-bg.jsx'
+import { TacticalHud, HUD_SCENES } from './hud.jsx'
 import { ambientSynth } from './synth.mjs'
 import { computeWindowComparison, shiftDayIso } from './windows.mjs'
 import {
@@ -1406,6 +1407,21 @@ function App() {
   const [neonDraft, setNeonDraft] = useState({ prompt: '', context: null })
   const [cmdOpen, setCmdOpen] = useState(false)
   const [selectedHour, setSelectedHour] = useState(null)
+  const [hudScene, setHudSceneState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('tw.hudScene.v1')
+      if (HUD_SCENES.some((s) => s.id === saved)) return saved
+    } catch {}
+    return 'neotokyo'
+  })
+  const [showDeepAnalytics, setShowDeepAnalytics] = useState(false)
+  const setHudScene = (next) => {
+    if (!HUD_SCENES.some((s) => s.id === next)) return
+    setHudSceneState(next)
+    try {
+      localStorage.setItem('tw.hudScene.v1', next)
+    } catch {}
+  }
   const etagMapRef = useRef(cachedSnap?.etag && !requested ? { '': cachedSnap.etag } : {})
   const qualityEtagRef = useRef('')
   const handledDeepLinkRef = useRef(false)
@@ -2101,6 +2117,55 @@ function App() {
       setBusy(false)
     }
   }
+
+  async function sweepCleanAutopilot(items) {
+    if (busy || !Array.isArray(items) || !items.length) return false
+    const ids = [...new Set(items.map((t) => t?.review).filter((id) => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)))]
+    if (!ids.length) return false
+    setBusy(true)
+    try {
+      if (apiMode === 'single') {
+        const r = await fetch('/api/threads/review/batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, seen: true }),
+          redirect: 'error',
+        })
+        if (!r.ok) throw Error()
+      } else {
+        await Promise.all(
+          ids.map((id) =>
+            fetch('/api/v1/board/review', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id, seen: true }),
+              redirect: 'error',
+            }),
+          ),
+        )
+      }
+      delete etagMapRef.current[requested || '']
+      const idSet = new Set(ids)
+      setDoc((old) => ({
+        ...old,
+        seen: [...new Set([...old.seen, ...ids])],
+      }))
+      ambientSynth.playSfx('clear')
+      const remainingAfter = queue.filter((q) => !idSet.has(q.review)).length
+      setCelebrate({
+        id: Date.now(),
+        title: `Swept ${ids.length} Clean Autopilot Threads`,
+        detail: remainingAfter > 0 ? `${remainingAfter} priority decisions remain` : 'Review queue 100% clear!',
+      })
+      refresh()
+      return true
+    } catch {
+      fail('Batch sweep could not be saved. Try again.')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
   const needs = tab === 'Review',
     chronicle = tab === 'History',
     competition = tab === 'League',
@@ -2275,7 +2340,7 @@ function App() {
 
   return (
     <>
-      <WiredBackdrop active={skin === 'wired'} />
+      <WiredBackdrop active={skin === 'wired'} sceneId={hudScene} />
       <header>
         <div className="wrap nav">
           <button className="brand" onClick={() => nav('Overview')}>
@@ -2419,6 +2484,31 @@ function App() {
           <PeriodBar windowId={windowId} onChange={setWindowId} comp={windowComp} />
         )}
         {tab === 'Overview' && (
+          <TacticalHud
+            doc={doc}
+            comp={windowComp}
+            queue={queue}
+            scope={f.scope}
+            onSelectScope={(v) => filter({ scope: v })}
+            selectedHour={selectedHour}
+            onSelectHour={setSelectedHour}
+            sceneId={hudScene}
+            onChangeScene={setHudScene}
+            onOpenThread={open}
+            onMarkOne={(t) => mark(t)}
+            onSweepClean={sweepCleanAutopilot}
+            onAskNeon={askNeon}
+            onStartSprint={() => {
+              if (queue[0]) open(queue[0], { fromQueue: true, queueIndex: 0 })
+            }}
+            onOpenLeague={() => nav('League')}
+            onOpenXp={() => modal({ type: 'xp' })}
+            busy={busy}
+            showAnalytics={showDeepAnalytics}
+            onToggleAnalytics={() => setShowDeepAnalytics((v) => !v)}
+          />
+        )}
+        {tab !== 'Overview' && tab !== 'History' && tab !== 'League' && (
           <Ticker
             items={queue}
             open={open}
@@ -2533,9 +2623,11 @@ function App() {
           <Projects rows={base} full open={project} manager={derivedManager} />
         ) : tab === 'Overview' ? (
           <div className="overviewCanvas">
-            {studioPrefs.moduleOrder
-              .filter((id) => !studioPrefs.hiddenModules.includes(id))
-              .map((id) => overviewModules[id])}
+            {showDeepAnalytics &&
+              studioPrefs.moduleOrder
+                .filter((id) => id !== 'stream' && !studioPrefs.hiddenModules.includes(id))
+                .map((id) => overviewModules[id])}
+            {!studioPrefs.hiddenModules.includes('stream') && overviewModules.stream}
           </div>
         ) : (
           <div className="columns">
@@ -2654,6 +2746,8 @@ function App() {
             }}
             onSetWindow={setWindowId}
             onSetSkin={setSkin}
+            sceneId={hudScene}
+            onSetScene={setHudScene}
             onOpenStudio={() => modal({ type: 'studio' })}
             onAskNeon={askNeon}
           />

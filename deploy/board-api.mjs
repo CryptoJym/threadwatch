@@ -131,6 +131,23 @@ export async function threadwatch(request, db, reply) {
     }
     return reply({ ok: true, stamps: await readQualityStamps(db) })
   }
+  if (path === '/api/threads/review/batch' && request.method === 'POST') {
+    if (request.headers.get('Origin') !== url.origin || !isJsonContentType(request)) {
+      return reply({ error: 'Invalid origin' }, 403)
+    }
+    const data = await request.json().catch(() => null)
+    const rawIds = Array.isArray(data?.ids) ? data.ids : []
+    const seen = typeof data?.seen === 'boolean' ? data.seen : true
+    const ids = [...new Set(rawIds.filter((id) => typeof id === 'string' && /^[a-f0-9]{24}$/.test(id)))].slice(0, 200)
+    if (!ids.length) {
+      return reply({ error: 'No valid review ids' }, 400)
+    }
+    const stmt = seen
+      ? 'insert or replace into seen(id,at) values(?,unixepoch())'
+      : 'delete from seen where id=?'
+    await db.batch(ids.map((id) => db.prepare(stmt).bind(id)))
+    return reply({ ok: true, count: ids.length, ids, seen })
+  }
   if (path === '/api/threads/review' && request.method === 'POST') {
     if (request.headers.get('Origin') !== url.origin || !isJsonContentType(request)) {
       return reply({ error: 'Invalid origin' }, 403)

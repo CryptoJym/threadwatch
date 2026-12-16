@@ -539,3 +539,38 @@ test('Board API supports ETag 304 Not Modified without reading heavy day JSON an
   )
   assert.equal(batch304.status, 304)
 })
+
+test('Batch review endpoint enforces origin/JSON, validates 24-hex ids, and sweeps cleanly in one batch', async () => {
+  const url = 'https://board.example/api/threads/review/batch'
+  const ops = []
+  const db = {
+    prepare(sql) {
+      return {
+        bind(id) {
+          return { sql, id }
+        },
+      }
+    },
+    async batch(stmts) {
+      ops.push(...stmts)
+      return stmts.map(() => ({}))
+    },
+  }
+  const reply = (body, status = 200) => ({ status, body })
+  const post = (origin, body) =>
+    threadwatch(
+      new Request(url, {
+        method: 'POST',
+        headers: { origin, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      db,
+      reply,
+    )
+  assert.equal((await post('https://evil.example', { ids: ['a'.repeat(24)], seen: true })).status, 403)
+  assert.equal((await post('https://board.example', { ids: ['bad-id'], seen: true })).status, 400)
+  const ok = await post('https://board.example', { ids: ['a'.repeat(24), 'b'.repeat(24), 'a'.repeat(24)], seen: true })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.count, 2)
+  assert.equal(ops.length, 2)
+})
